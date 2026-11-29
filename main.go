@@ -1,4 +1,4 @@
-// VoiceStudio OBS Connector Relay: connects the VoiceStudio+SimpleVoice OBS Connector Chrome extension to OBS.
+// VoiceStudio OBS Connector Relay: connects the VoiceStudio+SimpleVoice OBS Connector browser extension (Chrome, Firefox) to OBS.
 // One small program, no install. See README.
 //
 // Copyright (C) 2026 eikira.
@@ -22,7 +22,7 @@ import (
 	"time"
 )
 
-const version = "0.1.2"
+const version = "0.1.3"
 
 var logOut io.Writer = os.Stdout
 
@@ -154,7 +154,7 @@ func printAddresses(cfg config) {
 		fmt.Printf("  %-16s %-28s %s\n", a.Address, a.Adapter, tag)
 	}
 	fmt.Println("Choose your real home or office network, not a VPN. Save one with:  --set-host ADDRESS")
-	fmt.Println("The extension's Detect looks only on one port (now " + cfg.port + "): keep the same port in the extension.")
+	fmt.Println("The extension reaches the relay at the Relay address you set there (port now " + cfg.port + "): after a change, set the new address in the extension.")
 }
 
 // doStop asks a running relay (on this computer) to close. Returns the exit code.

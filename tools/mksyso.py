@@ -1,5 +1,5 @@
 # Turns relay.ico into the Windows resource files (rsrc_windows_*.syso) that put the icon on the .exe.
-import struct, sys, os
+import struct, os
 OUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..')
 ico=open(os.path.join(OUT,'relay.ico'),'rb').read()
 _,_,n=struct.unpack('<HHH',ico[:6])
@@ -18,7 +18,6 @@ def build(machine,reltype,out):
     t14=16+8
     lang_dirs=n+1
     lang_sz=16+8
-    base_root=0
     off_t3=root
     off_t14=off_t3+t3
     off_lang=off_t14+t14

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 eikira.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 package main
 
 import (
@@ -473,13 +476,5 @@ func (r *relay) proxy(w http.ResponseWriter, req *http.Request, id string) {
 		return
 	}
 	defer resp.Body.Close()
-	cors(w)
-	ct := resp.Header.Get("Content-Type")
-	if ct == "" {
-		ct = "application/octet-stream"
-	}
-	w.Header().Set("Content-Type", ct)
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(resp.StatusCode)
-	io.Copy(w, resp.Body)
+	passResponse(w, resp)
 }

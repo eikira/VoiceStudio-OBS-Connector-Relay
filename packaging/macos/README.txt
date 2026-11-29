@@ -1,4 +1,4 @@
-VoiceStudio OBS Connector Relay 0.1.2 - macOS (Intel and Apple Silicon)
+VoiceStudio OBS Connector Relay 0.1.3 - macOS (Intel and Apple Silicon)
 =======================================================================
 
 What it is: a small background program that connects the VoiceStudio+SimpleVoice OBS Connector
@@ -26,8 +26,8 @@ LISTENING ADDRESS (for OBS or the extension on another computer)
   adapters are marked. After saving, the relay restarts. Then set "Relay address" in the extension
   (on the other computer) to the address shown on the page, for example http://192.168.1.20:8787,
   and copy the new OBS Browser Source URL.
-  IMPORTANT: the extension's "Detect" button only looks on one port. If you changed the port, set
-  the same port in the extension, or Detect will not find the relay.
+  IMPORTANT: the extension reaches the relay at the Relay address you set there. If you changed
+  the port, set the same port in the Relay address.
   There is no password: anyone on that network who knows your OBS ID can send speech. Use only a
   network you trust.
 

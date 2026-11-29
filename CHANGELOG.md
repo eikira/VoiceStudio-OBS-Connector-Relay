@@ -1,5 +1,13 @@
 # Changelog (VoiceStudio OBS Connector Relay)
 
+## 0.1.3
+Works with extension 0.3.2 (and 0.3.1, 0.3.0, 0.2.0, 0.1.1 as before). No change in behavior.
+
+- Internal: the code that hands VoiceStudio's answer on is shared by the voices, models and speech calls.
+- The port notice on the `/network` page, in the command-line hint and in the packaging READMEs no longer mentions the extension's *Detect relay* (removed in extension 0.3.2): the extension reaches the relay at the Relay address you set there.
+- Cleanup: the licence header is in every source file; two outdated comments in the overlay script were corrected.
+- **Tested:** `go vet`, `go test`, the Node tests against the built program. **Not verified:** the Windows tray menu and the network page in a real Windows session.
+
 ## 0.1.2
 Works with extension 0.3.1 (and 0.3.0, 0.2.0, 0.1.1 as before). Small fix release; nothing else changed.
 

@@ -69,8 +69,7 @@ macOS `Network Address.command`, Linux `network.sh`, or `--open-network`. The pa
 - lists the addresses of this computer with the **adapter name** beside each one;
 - offers private ranges only (192.168.x.x, 10.x.x.x, 172.16-31.x.x). Adapters that look like a VPN or a virtual adapter and the
   100.64.x.x range are marked in red. Other addresses sit in a separate red-warned section and need a confirmation;
-- shows two notices: **choose your real home or office network, not a VPN adapter**, and **the extension's Detect looks on one
-  port only, so the port must match**;
+- shows two notices: **choose your real home or office network, not a VPN adapter**, and **the extension reaches the relay at the Relay address you set there, so set the new address after a change**;
 - shows the address to enter in the extension (*Relay address*), with a Copy button.
 
 Saving restarts the relay. Without a browser: `--list-addresses`, then `--set-host ADDRESS`. There is no password: anyone on that
@@ -78,8 +77,8 @@ network who knows your OBS ID can send speech, so use it only on a network you t
 
 **Firewall.** Right after the relay starts on a network address it makes one short connection attempt from that address to the
 gateway of that network, so that Windows Firewall, simplewall or similar can ask about this program. Allow it for your private
-network. The answer to the attempt does not matter and nothing is sent to the internet. To test from the other computer, use
-*Detect relay* in the extension.
+network. The answer to the attempt does not matter and nothing is sent to the internet. To test from the other computer, set the
+Relay address in the extension and click *Check now*.
 
 **VoiceStudio address.** The relay looks for VoiceStudio at `http://127.0.0.1:3900` (VoiceStudio on the same computer). If VoiceStudio
 runs on another computer, enter its address on the same page (section *VoiceStudio address*, with a check), in the tray menu

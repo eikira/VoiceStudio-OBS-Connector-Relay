@@ -119,6 +119,12 @@ func (r *relay) handleVS(w http.ResponseWriter, req *http.Request, path, id stri
 		return true
 	}
 	defer resp.Body.Close()
+	passResponse(w, resp)
+	return true
+}
+
+// passResponse hands VoiceStudio's answer on to the caller unchanged (status, type, body up to 64 MB).
+func passResponse(w http.ResponseWriter, resp *http.Response) {
 	cors(w)
 	ct := resp.Header.Get("Content-Type")
 	if ct == "" {
@@ -128,7 +134,6 @@ func (r *relay) handleVS(w http.ResponseWriter, req *http.Request, path, id stri
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(resp.StatusCode)
 	io.Copy(w, io.LimitReader(resp.Body, 64<<20))
-	return true
 }
 
 // vsStatus asks VoiceStudio's health address once (for the relay's own page).

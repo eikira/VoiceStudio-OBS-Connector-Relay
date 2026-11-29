@@ -1,11 +1,11 @@
 /*
  * OBS overlay: receives speech commands from the local relay and plays them
- * one at a time. Audio is requested from VoiceStudio directly by this page.
+ * one at a time. The audio is requested through the relay, which asks VoiceStudio.
  *
  * URL parameters:
  *   id        (required) your unique ID from the extension settings
  *   relay     relay base URL (default: the address this page was loaded from)
- *   endpoint  override the VoiceStudio address, e.g. http://192.168.1.20:3900
+ *   endpoint  only for older extensions: override the VoiceStudio address, e.g. http://192.168.1.20:3900
  *   volume    0 to 1 (default 1)
  *   maxqueue  drop new items when this many are waiting (default 30)
  *             (chat lines have their own limit, set in the extension: the oldest waiting line goes first)
@@ -64,7 +64,7 @@
     while (el.log.children.length > 40) el.log.removeChild(el.log.lastChild);
   }
 
-  // 0.1.0 and newer extensions send the speech request through this relay (it knows where VoiceStudio is).
+  // Extensions 0.3.0 and newer send the speech request through this relay (it knows where VoiceStudio is).
   var VIA_RELAY = /\/vs\/v1\/audio\/speech$/;
   function viaRelayUrl() { return relay + '/vs/v1/audio/speech?id=' + encodeURIComponent(id); }
 

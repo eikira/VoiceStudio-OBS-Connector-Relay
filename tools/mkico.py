@@ -1,5 +1,5 @@
 # Draws the tray/exe icon (relay.ico). Needs: pip install pillow. Run from anywhere.
-import struct, io, os
+import struct, os
 HERE=os.path.dirname(os.path.abspath(__file__)); OUT=os.path.join(HERE,'..')
 from PIL import Image, ImageDraw
 def base(n):
