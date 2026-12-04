@@ -26,6 +26,10 @@ this relay carries the speech request to OBS, where an invisible Browser Source 
 - **Listening address.** By default only this computer can reach the relay. For OBS or the extension on
   another computer you choose your real network address on a page of the relay (adapter names shown,
   VPN adapters flagged). See "Another computer" below.
+- **Mandatory pairing.** The relay makes a secret the first time it starts and shows it (and a pairing code that also holds the address) on its page
+  (`/network`, Windows tray menu "Pairing secret..."; `--show-secret`, `--new-secret`). Paste one of them once into the extension, section
+  "Pairing with Speechrelay". The extension can never read or reset it. The OBS page needs only its ID.
+- **VoiceStudio only.** SimpleVoice OBS has its own relay. Both use port 8787, so one runs at a time; each says so when the other holds the port.
 - One file, nothing to install. Runs silently in the background (Windows: notification-area icon
   with a Stop button).
 
@@ -72,8 +76,8 @@ macOS `Network Address.command`, Linux `network.sh`, or `--open-network`. The pa
 - shows two notices: **choose your real home or office network, not a VPN adapter**, and **the extension reaches the relay at the Relay address you set there, so set the new address after a change**;
 - shows the address to enter in the extension (*Relay address*), with a Copy button.
 
-Saving restarts the relay. Without a browser: `--list-addresses`, then `--set-host ADDRESS`. There is no password: anyone on that
-network who knows your OBS ID can send speech, so use it only on a network you trust.
+Saving restarts the relay. Without a browser: `--list-addresses`, then `--set-host ADDRESS`. Everything the extension does needs the pairing
+secret and the OBS page needs only its ID, so use a network address only on a network you trust.
 
 **Firewall.** Right after the relay starts on a network address it makes one short connection attempt from that address to the
 gateway of that network, so that Windows Firewall, simplewall or similar can ask about this program. Allow it for your private
@@ -138,11 +142,10 @@ environment variables (`PORT`, `HOST`, `VOICESTUDIO`) beats the file.
 |-------|-----|
 | `GET /overlay.html?id=ID`, `/overlay.js` | the OBS browser source page (embedded in the program) |
 | `GET /events?id=ID` | Server-Sent Events: what the OBS page listens to |
-| `POST /send?id=ID` | the extension posts a speech request (validated, then sent to every OBS page with that ID). Optional fields (0.0.7): `intro` (a second clip `{text, voice, model, speed}` that is played first), `kind` (`chat` for read-all lines) and `maxQueue` (1-100, waiting chat lines before the oldest are dropped). |
-| `GET /status?id=ID` | `{ok, listeners}` |
-| `GET /vs/health`, `/vs/v1/audio/voices`, `/vs/v1/models`; `POST /vs/v1/audio/speech?id=ID` | passed through to VoiceStudio at the address set in the relay (`VOICESTUDIO`). Nothing else under `/vs/` is passed. |
-| `POST /tts?id=ID` | older way: asks the VoiceStudio address given in the request for audio (only `.../audio/speech` URLs). Kept for older extensions. |
-| `GET /info` | `{ok, name, version, protocol, listening, adapter, voicestudio, updateCheck, latest, updateAvailable, downloadUrl}`: the program's name and version, the protocol number (2 since 0.0.7; extension 0.1.1+ needs 2), where it listens (and the adapter), where it looks for VoiceStudio, and what the update check found |
+| `POST /send?id=ID` (needs `Authorization: Bearer <secret>`) | the extension posts a speech request (validated, then sent to every OBS page with that ID). Optional fields (0.0.7): `intro` (a second clip `{text, voice, model, speed}` that is played first), `kind` (`chat` for read-all lines) and `maxQueue` (1-100, waiting chat lines before the oldest are dropped). |
+| `GET /status?id=ID` (Bearer) | `{ok, listeners}`; this is also the extension's secret check (wrong secret: 500 ms delay, then 401) |
+| `GET /vs/health`, `/vs/v1/audio/voices`, `/vs/v1/models`; `POST /vs/v1/audio/speech?id=ID` (the voice list, models and health need the Bearer secret; the speech call is the OBS page's and needs only the ID) | passed through to VoiceStudio at the address set in the relay (`VOICESTUDIO`). Nothing else under `/vs/` is passed. |
+| `GET /info` (open, no secret) | `{ok, name, kind: "voicestudio", version, protocol, listening, adapter, voicestudio, updateCheck, latest, updateAvailable, downloadUrl}`: the program's name and version, the protocol number (3 since 0.1.5; extension 0.3.5 needs 3), where it listens (and the adapter), where it looks for VoiceStudio, and what the update check found |
 | `GET /network`, `GET /api/network`, `POST /api/network/host`, `GET/POST /api/voicestudio` | the page and calls for the listening address and the VoiceStudio address. This computer only (it counts the PC's own addresses too); the POSTs also need the header `X-Relay-Open: 1`. |
 | `POST /open-folder` | opens the relay's own folder in the file manager. Only from this computer and only with the header `X-Relay-Open: 1`. |
 | `POST /shutdown` | closes the relay. Only from this computer and only with the header `X-Relay-Stop: 1`. |

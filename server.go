@@ -4,7 +4,6 @@
 package main
 
 import (
-	"context"
 	"crypto/rand"
 	_ "embed"
 	"encoding/hex"
@@ -12,10 +11,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 	"unicode/utf16"
@@ -28,7 +25,6 @@ var overlayHTML []byte
 var overlayJS []byte
 
 var idRe = regexp.MustCompile(`^[A-Za-z0-9_-]{8,64}$`)
-var formatRe = regexp.MustCompile(`^[a-z0-9]{2,8}$`)
 
 const maxBody = 16 * 1024
 
@@ -101,7 +97,7 @@ func cors(w http.ResponseWriter) {
 	hd := w.Header()
 	hd.Set("Access-Control-Allow-Origin", "*")
 	hd.Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-	hd.Set("Access-Control-Allow-Headers", "Content-Type")
+	hd.Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 	hd.Set("Access-Control-Allow-Private-Network", "true")
 }
 
@@ -136,11 +132,6 @@ func cut(s string, max int) string {
 	return s
 }
 
-func isHTTPURL(s string) bool {
-	u, err := url.Parse(s)
-	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
-}
-
 func randomHex(n int) string {
 	b := make([]byte, n)
 	rand.Read(b)
@@ -150,36 +141,36 @@ func randomHex(n int) string {
 // ---- payload -----------------------------------------------------------------------
 
 type payload struct {
-	V        int      `json:"v"`
-	ID       string   `json:"id"`
-	Text     string   `json:"text"`
-	Voice    string   `json:"voice"`
-	Endpoint string   `json:"endpoint"`
-	Model    string   `json:"model"`
-	Format   string   `json:"format"`
-	User     string   `json:"user"`
-	Command  string   `json:"command"`
-	Platform string   `json:"platform"`
-	TS       int64    `json:"ts"`
-	Speed    *float64 `json:"speed,omitempty"`
-	// Optional extras (protocol 2). Intro is a short first clip in its own voice ("Paul says"),
-	// played before the message. Kind "chat" marks a line read from the chat (not a command), and
-	// MaxQueue is how many such lines may wait; the oldest waiting chat line is dropped first.
+	V        int    `json:"v"`
+	ID       string `json:"id"`
+	Text     string `json:"text"`
+	Voice    string `json:"voice"`
+	Model    string `json:"model"`
+	User     string `json:"user"`
+	Command  string `json:"command"`
+	Platform string `json:"platform"`
+	TS       int64  `json:"ts"`
+	// Intro is a short first clip in its own voice ("Paul says"), played before the message. Kind "chat"
+	// marks a line read from the chat (not a command), and MaxQueue is how many such lines may wait; the
+	// oldest waiting chat line is dropped first.
 	Intro    *intro `json:"intro,omitempty"`
 	Kind     string `json:"kind,omitempty"`
 	MaxQueue int    `json:"maxQueue,omitempty"`
 }
 
 type intro struct {
-	Text  string   `json:"text"`
-	Voice string   `json:"voice"`
-	Model string   `json:"model,omitempty"`
-	Speed *float64 `json:"speed,omitempty"`
+	Text  string `json:"text"`
+	Voice string `json:"voice"`
+	Model string `json:"model,omitempty"`
 }
 
-// protocolVersion tells the extension which features this relay understands. The extension
-// needs 2 or higher (intro clip, chat lines).
-const protocolVersion = 2
+// protocolVersion tells the extension which features this relay understands. Protocol 4: every call of the
+// extension is signed with the pairing secret (see sign.go), /info names the program (kind) and its version, and no
+// speed or format is sent.
+const protocolVersion = 4
+
+// relayKind is the fixed program type this relay serves; the extension reads it from /info.
+const relayKind = "voicestudio"
 
 func validate(p map[string]interface{}) *payload {
 	if p == nil {
@@ -187,11 +178,10 @@ func validate(p map[string]interface{}) *payload {
 	}
 	text, ok1 := str(p["text"], 2000)
 	voice, ok2 := str(p["voice"], 200)
-	endpoint, ok3 := str(p["endpoint"], 500)
-	if !ok1 || !ok2 || !ok3 || !isHTTPURL(endpoint) {
+	if !ok1 || !ok2 {
 		return nil
 	}
-	out := &payload{V: 1, Text: text, Voice: voice, Endpoint: endpoint, Model: "tts-1-hd", Format: "wav", TS: time.Now().UnixMilli()}
+	out := &payload{V: 3, Text: text, Voice: voice, Model: "tts-1-hd", TS: time.Now().UnixMilli()}
 	if id, ok := str(p["id"], 64); ok {
 		out.ID = id
 	} else {
@@ -199,9 +189,6 @@ func validate(p map[string]interface{}) *payload {
 	}
 	if m, ok := str(p["model"], 100); ok {
 		out.Model = m
-	}
-	if f, ok := p["format"].(string); ok && formatRe.MatchString(f) {
-		out.Format = f
 	}
 	if s, ok := p["user"].(string); ok {
 		out.User = cut(s, 100)
@@ -211,9 +198,6 @@ func validate(p map[string]interface{}) *payload {
 	}
 	if s, ok := p["platform"].(string); ok {
 		out.Platform = cut(s, 30)
-	}
-	if sp, ok := p["speed"].(float64); ok && sp >= 0.1 && sp <= 4 {
-		out.Speed = &sp
 	}
 	if raw, present := p["intro"]; present && raw != nil {
 		m, isMap := raw.(map[string]interface{})
@@ -228,9 +212,6 @@ func validate(p map[string]interface{}) *payload {
 		in := &intro{Text: it, Voice: iv}
 		if im, ok := str(m["model"], 100); ok {
 			in.Model = im
-		}
-		if sp, ok := m["speed"].(float64); ok && sp >= 0.1 && sp <= 4 {
-			in.Speed = &sp
 		}
 		out.Intro = in
 	}
@@ -289,7 +270,7 @@ func (r *relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	if r.handleNetwork(w, req, path) {
+	if r.handleNetwork(w, req, path) || r.handlePair(w, req, path) {
 		return
 	}
 	if r.handleVS(w, req, path, id) {
@@ -316,7 +297,7 @@ func (r *relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 
 	case req.Method == http.MethodGet && path == "/info":
 		latest, avail := r.upd.state()
-		writeJSON(w, 200, map[string]interface{}{"ok": true, "name": "VoiceStudio OBS Connector Relay", "listening": listenHost(), "adapter": listenAdapter(), "voicestudio": getVoiceStudio(), "version": version, "protocol": protocolVersion, "updateCheck": updatesEnabled(),
+		writeJSON(w, 200, map[string]interface{}{"ok": true, "name": "VoiceStudio OBS Connector Relay", "listening": listenHost(), "adapter": listenAdapter(), "kind": relayKind, "voicestudio": getVoiceStudio(), "version": version, "protocol": protocolVersion, "updateCheck": updatesEnabled(),
 			"latest": latest, "updateAvailable": avail, "downloadUrl": releasePage})
 
 	case req.Method == http.MethodPost && path == "/open-folder":
@@ -333,6 +314,9 @@ func (r *relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		writeJSON(w, 200, map[string]interface{}{"ok": true, "path": appDir()})
 
 	case req.Method == http.MethodGet && path == "/status":
+		if !r.paired(w, req) {
+			return
+		}
 		if !idRe.MatchString(id) {
 			fail(w, 400, "bad id")
 			return
@@ -342,11 +326,10 @@ func (r *relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	case req.Method == http.MethodGet && path == "/events":
 		r.events(w, req, id)
 
-	case req.Method == http.MethodPost && path == "/tts":
-		r.proxy(w, req, id)
-
 	case req.Method == http.MethodPost && path == "/send":
-		r.send(w, req, id)
+		if r.paired(w, req) {
+			r.send(w, req, id)
+		}
 
 	case req.Method == http.MethodPost && path == "/shutdown":
 		// Only from this computer, and only with a custom header (a web page cannot add one
@@ -432,49 +415,4 @@ func (r *relay) send(w http.ResponseWriter, req *http.Request, id string) {
 	}
 	logf("%s... %s -> voice \"%s\" (%d OBS listener%s)", id[:4], cmd, p.Voice, n, suffix)
 	writeJSON(w, 200, map[string]interface{}{"ok": true, "listeners": n})
-}
-
-// proxy asks VoiceStudio for speech on behalf of the OBS page or the extension's Test buttons.
-// VoiceStudio refuses requests that come from a web page; this program is not one.
-func (r *relay) proxy(w http.ResponseWriter, req *http.Request, id string) {
-	if !idRe.MatchString(id) {
-		fail(w, 400, "bad id")
-		return
-	}
-	raw, err := readBody(req)
-	if err != nil {
-		fail(w, 413, "bad body")
-		return
-	}
-	var p struct {
-		Endpoint string                 `json:"endpoint"`
-		Body     map[string]interface{} `json:"body"`
-	}
-	if json.Unmarshal(raw, &p) != nil {
-		fail(w, 400, "invalid json")
-		return
-	}
-	target, err := url.Parse(p.Endpoint)
-	if err != nil || target.Host == "" {
-		fail(w, 400, "invalid endpoint")
-		return
-	}
-	if (target.Scheme != "http" && target.Scheme != "https") || !strings.HasSuffix(target.Path, "/audio/speech") || p.Body == nil {
-		fail(w, 400, "invalid request")
-		return
-	}
-	data, _ := json.Marshal(p.Body)
-	ctx, cancel := context.WithTimeout(req.Context(), 60*time.Second)
-	defer cancel()
-	up, _ := http.NewRequestWithContext(ctx, http.MethodPost, target.String(), strings.NewReader(string(data)))
-	up.Header.Set("Content-Type", "application/json")
-	resp, err := r.http.Do(up)
-	if err != nil {
-		msg := "Could not reach VoiceStudio at " + target.Host + " (" + describeErr(err) + ")"
-		logf("%s", msg)
-		fail(w, 502, msg)
-		return
-	}
-	defer resp.Body.Close()
-	passResponse(w, resp)
 }

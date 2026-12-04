@@ -10,6 +10,7 @@ package main
 
 import (
 	"bufio"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -22,7 +23,7 @@ import (
 	"time"
 )
 
-const version = "0.1.3"
+const version = "0.1.5"
 
 var logOut io.Writer = os.Stdout
 
@@ -197,6 +198,8 @@ func main() {
 	yesPublic := flag.Bool("yes-not-private", false, "with --set-host: confirm an address that is not in a private range")
 	listAddr := flag.Bool("list-addresses", false, "list the addresses of this computer with their adapters")
 	setVS := flag.String("set-voicestudio", "", "save where this relay finds VoiceStudio (default http://127.0.0.1:3900)")
+	newSecret := flag.Bool("new-secret", false, "make a new pairing secret and print the pairing code (extensions must be given the new one)")
+	showSecret := flag.Bool("show-secret", false, "print the pairing secret and the pairing code")
 	openNet := flag.Bool("open-network", false, "open the page where the listening address is chosen")
 	host := flag.String("host", "", "address to listen on (default 127.0.0.1)")
 	port := flag.String("port", "", "port to listen on (default 8787)")
@@ -204,7 +207,7 @@ func main() {
 	cfg := loadConfig(*host, *port)
 
 	if *showVersion {
-		fmt.Println("VoiceStudio OBS Connector Relay " + version)
+		fmt.Println("VoiceStudio OBS Connector Relay Version " + version)
 		fmt.Println("Free and open source software (GPL-3.0). Inspired by Social Stream Ninja.")
 		return
 	}
@@ -231,6 +234,22 @@ func main() {
 			os.Exit(1)
 		}
 		fmt.Println("VoiceStudio address saved: " + u + ". Restart the relay.")
+		return
+	}
+	if *newSecret || *showSecret {
+		sec := pairSecret()
+		if *newSecret {
+			sec = newPairSecret()
+		}
+		if sec == "" {
+			fmt.Println("Could not save the pairing secret.")
+			os.Exit(1)
+		}
+		activeCfg = cfg // the code carries the address and port this relay really uses (not the default)
+		info := pairInfo(sec)
+		fmt.Println("Pairing secret: " + sec)
+		fmt.Println("Pairing code:   " + info["code"].(string))
+		fmt.Println("Paste either one into the extension (section \"Pairing with Speechrelay\"). The page http://" + dialHost(cfg) + ":" + cfg.port + "/network shows them too, on this computer only.")
 		return
 	}
 	if *listAddr {
@@ -321,8 +340,11 @@ func main() {
 		time.Sleep(200 * time.Millisecond)
 	}
 	if err != nil {
-		fatal("Port " + cfg.port + " is already in use. Is the relay already running?")
+		fatal(portBusyMessage(cfg))
 		os.Exit(1)
+	}
+	if !pairExists() && pairSecret() != "" {
+		logf("A pairing secret was made. Open http://%s:%s/network on this computer to copy it, then paste it into the extension.", dialHost(cfg), cfg.port)
 	}
 	srv := &http.Server{Handler: r}
 	go srv.Serve(ln)
@@ -338,7 +360,7 @@ func main() {
 		}
 	}()
 	go r.updateLoop()
-	logf("VoiceStudio OBS Connector Relay %s running on http://%s:%s", version, cfg.host, cfg.port)
+	logf("VoiceStudio OBS Connector Relay Version %s running on http://%s:%s", version, cfg.host, cfg.port)
 	if !isLocalOnly(cfg.host) {
 		logf("WARNING: listening beyond this PC (%s). Anyone on that network who knows your ID can send speech. Use only a network you trust.", cfg.host)
 	}
@@ -346,6 +368,27 @@ func main() {
 	runUI(r, cfg) // blocks until the relay should close
 	srv.Close()
 	logf("Relay stopped.")
+}
+
+// portBusyMessage says what is using the port: this relay, the SimpleVoice OBS relay (same port, one at a time) or something else.
+func portBusyMessage(cfg config) string {
+	c := &http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{Proxy: nil}}
+	resp, err := c.Get("http://" + net.JoinHostPort(dialHost(cfg), cfg.port) + "/info")
+	if err == nil {
+		defer resp.Body.Close()
+		var in struct {
+			Kind string `json:"kind"`
+		}
+		if json.NewDecoder(io.LimitReader(resp.Body, 8192)).Decode(&in) == nil {
+			switch in.Kind {
+			case "simplevoice":
+				return "SimpleVoice OBS is already running and uses port " + cfg.port + ". Close SimpleVoice OBS first (right-click its icon, then exit), then start this relay."
+			case relayKind:
+				return "This relay is already running on port " + cfg.port + "."
+			}
+		}
+	}
+	return "Port " + cfg.port + " is already in use by another program."
 }
 
 func firstNonEmpty(a, b string) string {

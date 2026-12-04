@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCleanVoiceStudioURL(t *testing.T) {
@@ -56,8 +57,13 @@ func TestVoiceStudioPassThrough(t *testing.T) {
 	srv := httptest.NewServer(r)
 	defer srv.Close()
 
-	get := func(p string) (int, string) {
-		resp, err := http.Get(srv.URL + p)
+	secret := pairSecret()
+	getWith := func(p, auth string) (int, string) {
+		req, _ := http.NewRequest("GET", srv.URL+p, nil)
+		if auth != "" {
+			req.Header.Set("Authorization", "Bearer "+auth)
+		}
+		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -65,9 +71,39 @@ func TestVoiceStudioPassThrough(t *testing.T) {
 		b, _ := io.ReadAll(resp.Body)
 		return resp.StatusCode, string(b)
 	}
+	get := func(p string) (int, string) { return getWith(p, secret) }
+	// without the secret (or with a wrong one) nothing is passed through
+	for _, p := range []string{"/vs/health", "/vs/v1/audio/voices", "/vs/v1/models"} {
+		if code, _ := getWith(p, ""); code != 401 {
+			t.Errorf("%s without the secret must be 401, got %d", p, code)
+		}
+		if code, _ := getWith(p, "wrong"); code != 401 {
+			t.Errorf("%s with a wrong secret must be 401, got %d", p, code)
+		}
+	}
 	for p, want := range map[string]string{"/vs/health": `"status":"ok"`, "/vs/v1/audio/voices": `"voices"`, "/vs/v1/models": `tts-1-hd`} {
 		if code, body := get(p); code != 200 || !strings.Contains(body, want) {
 			t.Errorf("%s: %d %s", p, code, body)
+		}
+	}
+	// a signed call (what the extension sends since protocol 4) is passed too, and a signature for another path is not
+	for _, p := range []string{"/vs/health", "/vs/v1/audio/voices", "/vs/v1/models"} {
+		signed := func(signPath string) int {
+			req, _ := http.NewRequest("GET", srv.URL+p, nil)
+			h, _ := signHeader(secret, "GET", signPath, nil, time.Now())
+			req.Header.Set("Authorization", h)
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			return resp.StatusCode
+		}
+		if code := signed(p); code != 200 {
+			t.Errorf("%s signed: %d", p, code)
+		}
+		if code := signed("/vs/health?other=1"); code != 401 && p != "/vs/health" {
+			t.Errorf("%s with a signature for another address: %d", p, code)
 		}
 	}
 	// nothing else is passed through
@@ -89,8 +125,8 @@ func TestVoiceStudioPassThrough(t *testing.T) {
 	if resp.Header.Get("Access-Control-Allow-Origin") == "" {
 		t.Error("the OBS page and the extension need CORS")
 	}
-	// the relay's /info says where it looks
-	if _, body := get("/info"); !strings.Contains(body, fake.URL) {
+	// the relay's /info says where it looks and what it is; it needs no secret
+	if _, body := getWith("/info", ""); !strings.Contains(body, fake.URL) || !strings.Contains(body, `"kind":"voicestudio"`) || !strings.Contains(body, `"protocol":4`) {
 		t.Errorf("/info: %s", body)
 	}
 	// VoiceStudio not there: a clear message

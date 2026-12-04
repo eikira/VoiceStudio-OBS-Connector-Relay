@@ -1,11 +1,11 @@
 /*
  * OBS overlay: receives speech commands from the local relay and plays them
- * one at a time. The audio is requested through the relay, which asks VoiceStudio.
+ * one at a time. The audio is requested through the relay, which asks VoiceStudio. This page has only
+ * the ID: no secret is needed or sent here.
  *
  * URL parameters:
  *   id        (required) your unique ID from the extension settings
  *   relay     relay base URL (default: the address this page was loaded from)
- *   endpoint  only for older extensions: override the VoiceStudio address, e.g. http://192.168.1.20:3900
  *   volume    0 to 1 (default 1)
  *   maxqueue  drop new items when this many are waiting (default 30)
  *             (chat lines have their own limit, set in the extension: the oldest waiting line goes first)
@@ -19,7 +19,6 @@
   var id = q.get('id') || '';
   var relay = (q.get('relay') || location.origin).replace(/\/+$/, '');
   var debug = q.has('debug');
-  var endpointOverride = (q.get('endpoint') || '').replace(/\/+$/, '');
   var volume = num(q.get('volume'), 0, 1, 1);
   var maxQueue = Math.max(1, Math.floor(num(q.get('maxqueue'), 1, 500, 30)));
   var timeoutMs = Math.max(5, num(q.get('timeout'), 5, 600, 60)) * 1000;
@@ -38,7 +37,6 @@
   var played = 0;
   var errors = 0;
   var es = null;
-  var useProxy = false; // set once a direct request to VoiceStudio fails but the relay can reach it
 
   function num(value, min, max, fallback) {
     var n = parseFloat(value);
@@ -62,16 +60,6 @@
     if (bad) li.className = 'bad';
     el.log.insertBefore(li, el.log.firstChild);
     while (el.log.children.length > 40) el.log.removeChild(el.log.lastChild);
-  }
-
-  // Extensions 0.3.0 and newer send the speech request through this relay (it knows where VoiceStudio is).
-  var VIA_RELAY = /\/vs\/v1\/audio\/speech$/;
-  function viaRelayUrl() { return relay + '/vs/v1/audio/speech?id=' + encodeURIComponent(id); }
-
-  function speechUrl(item) {
-    if (VIA_RELAY.test(item.endpoint)) return viaRelayUrl();
-    if (!endpointOverride) return item.endpoint;
-    return /\/speech$/.test(endpointOverride) ? endpointOverride : endpointOverride + '/v1/audio/speech';
   }
 
   function play(audio) {
@@ -105,53 +93,14 @@
     });
   }
 
-  // Ask VoiceStudio directly. If the browser blocks or fails that request, ask the relay to do it.
-  function requestSpeech(target, body, signal) {
-    function viaRelay() {
-      return fetch(relay + '/tts?id=' + encodeURIComponent(id), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ endpoint: target, body: body }),
-        signal: signal
-      });
-    }
-    if (target === viaRelayUrl()) {
-      // the relay itself passes it to VoiceStudio: no second way to try
-      return fetch(target, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: signal });
-    }
-    if (useProxy) return viaRelay();
-    function fallback(reason) {
-      return viaRelay().then(function (res) {
-        if (res.ok) {
-          useProxy = true;
-          log('Direct request to VoiceStudio was refused; now going through the relay');
-        }
-        return res;
-      }, function () {
-        throw new Error('Could not reach VoiceStudio or the relay (' + reason + ')');
-      });
-    }
-    return fetch(target, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: signal
-    }).then(function (res) {
-      // 403: VoiceStudio refuses requests that come from a web page. The relay's request is accepted.
-      return res.status === 403 ? fallback('HTTP 403') : res;
-    }, function (err) {
-      if (err && err.name === 'AbortError') throw err;
-      return fallback(err && err.message ? err.message : 'network error');
-    });
-  }
-
   // Asks VoiceStudio for one clip and returns its audio. Rejects with a readable message.
-  function fetchClip(item, text, voice, model, speed) {
+  function fetchClip(text, voice, model) {
     var ctrl = new AbortController();
     var timer = setTimeout(function () { ctrl.abort(); }, timeoutMs);
-    var body = { model: model, input: text, voice: voice, response_format: item.format };
-    if (typeof speed === 'number') body.speed = speed;
-    return requestSpeech(speechUrl(item), body, ctrl.signal).then(function (res) {
+    var body = { model: model, input: text, voice: voice, response_format: 'wav' };
+    return fetch(relay + '/vs/v1/audio/speech?id=' + encodeURIComponent(id), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal
+    }).then(function (res) {
       if (!res.ok) {
         return res.text().then(function (t) {
           var msg = t.slice(0, 160);
@@ -199,10 +148,10 @@
   // same time and playing only starts when both have arrived, so there is no pause in the middle.
   // If only the intro fails, the message is still read.
   function speak(item) {
-    var msgP = fetchClip(item, item.text, item.voice, item.model, item.speed);
+    var msgP = fetchClip(item.text, item.voice, item.model);
     if (!item.intro) return msgP.then(function (blob) { return playAll([blob]); });
     var it = item.intro;
-    var introP = fetchClip(item, it.text, it.voice, it.model || item.model, typeof it.speed === 'number' ? it.speed : item.speed)
+    var introP = fetchClip(it.text, it.voice, it.model || item.model)
       .catch(function (err) {
         log('Intro failed, reading the message only: ' + (err && err.message ? err.message : err), true);
         return null;
@@ -246,7 +195,7 @@
   });
 
   function enqueue(item) {
-    if (!item || typeof item.text !== 'string' || typeof item.voice !== 'string' || typeof item.endpoint !== 'string') return;
+    if (!item || typeof item.text !== 'string' || typeof item.voice !== 'string') return;
     if (item.kind === 'chat' && item.maxQueue > 0) {
       // Chat lines pile up fast: keep only the newest few waiting. Commands are never dropped this way.
       var waiting = queue.filter(function (x) { return x.kind === 'chat'; }).length;

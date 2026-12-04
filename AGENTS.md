@@ -23,7 +23,9 @@ Extension --POST /send?id=ID--> Relay --SSE /events?id=ID--> OBS Browser Source 
   not one. Since 0.1.1 the extension and the OBS page talk **only to the relay**: `vs.go` passes four calls (`GET /vs/health`,
   `/vs/v1/audio/voices`, `/vs/v1/models`, `POST /vs/v1/audio/speech?id=`) to the address in `VOICESTUDIO` (default `http://127.0.0.1:3900`, set
   with `getVoiceStudio`/`setVoiceStudio`, saved by `/api/voicestudio`, `--set-voicestudio` or the tray menu). Nothing else under `/vs/` is
-  passed. The older `/tts` proxy (endpoint given in the request, only paths ending in `/audio/speech`) stays for older extensions.
+  passed. The `/tts` proxy and the overlay `endpoint` were removed in 0.1.5.
+- **Pairing (0.1.5, protocol 3):** `pair.go`. The relay owns the secret (`pairing-secret.txt`, 24 hex chars); it is shown on `/network` (this computer only), by `--show-secret` and `--new-secret`, and carried in the pairing code `SVOBS1-<base64url JSON {a,s}>-<CRC-32>`. `/send`, `/status` and the `/vs/` GET calls (health, voices, models) need `Authorization: Bearer`; `/info` (reports `kind: voicestudio`) and the OBS page's own calls (events, overlay, `POST /vs/v1/audio/speech?id=`) do not. The extension can never fetch or reset the secret.
+- **Strict separation:** this relay serves VoiceStudio only; SimpleVoice OBS has its own relay on the same port 8787. `portBusyMessage` names the other program.
 
 ## Files
 
@@ -34,7 +36,7 @@ Extension --POST /send?id=ID--> Relay --SSE /events?id=ID--> OBS Browser Source 
 | `vs.go` | VoiceStudio pass-through (`handleVS`), the VoiceStudio address (`cleanVoiceStudioURL`), `describeErr`, `vsStatus`. |
 | `probe.go`, `gateway_windows.go`, `gateway_other.go` | The firewall connection attempt after start on a network address (`firewallProbe`) and the gateway lookup. |
 | `proc_windows.go`, `proc_other.go` | `restartSelf` / `restartEnabled` (`RELAY_NO_RESTART=1` switches the restart off for tests). |
-| `server.go` | HTTP server: `/send`, `/events` (SSE hub), `/status`, `/info`, `/tts` proxy, `/open-folder`, `/shutdown`, static overlay files. |
+| `server.go` | HTTP server: `/send`, `/events` (SSE hub), `/status`, `/info`, `/open-folder`, `/shutdown`, static overlay files. |
 | `update.go`, `update_test.go` | Update check: asks GitHub for the newest release tag once a day, compares versions, remembers the result. `go test` covers the version comparison. |
 | `overlay.html`, `overlay.js` | The OBS Browser Source page. Embedded into the binary with `//go:embed`. Plays the speech. |
 | `tray_windows.go` | Windows tray icon, menu (status page, open folder, log, change port, update entries, autostart), "Change port" window, autostart registry key. Raw Win32 calls through `syscall`, no libraries. |
@@ -62,7 +64,7 @@ Extension --POST /send?id=ID--> Relay --SSE /events?id=ID--> OBS Browser Source 
 - `/open-folder` and `/shutdown` must stay protected: this computer only plus a custom header. Never add those headers to the CORS allow-list.
 - **Protocol version:** `/info` reports `protocol` (`protocolVersion` in `server.go`, 2 since 0.0.7). Extension 0.1.1+ refuses to speak unless it is >= 2. Raise it when the extension needs something new from the relay; keep old fields working.
 - `/send` payload extras (0.0.7): `intro`, `kind` (only `chat`), `maxQueue` (1-100, only for chat). `validate()` rejects a malformed `intro` with 400. The overlay requests both clips in parallel, waits for both, plays intro then message; chat-kind items beyond `maxQueue` drop the oldest waiting chat item.
-- Keep the HTTP interface compatible: the extension and overlay depend on `/send`, `/events`, `/status`, `/vs/*`, `/tts` (older extensions) and `/info` (which the extension reads: `name`, `listening`, `adapter` and `voicestudio` too; the extension decides from `voicestudio` whether this relay can pass VoiceStudio through).
+- Keep the HTTP interface compatible: the extension and overlay depend on `/send`, `/events`, `/status`, `/vs/*` and `/info` (which the extension reads: `name`, `listening`, `adapter` and `voicestudio` too; the extension decides from `voicestudio` whether this relay can pass VoiceStudio through).
 
 ## Settings
 

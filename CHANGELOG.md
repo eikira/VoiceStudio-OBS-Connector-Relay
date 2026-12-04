@@ -1,5 +1,14 @@
 # Changelog (VoiceStudio OBS Connector Relay)
 
+## 0.1.5
+Works with extension 0.3.5 (needs protocol 3). Older extensions do not work with this relay.
+
+- **Mandatory pairing.** The relay makes, shows and resets the secret; the extension can never pull or reset it. Paste the secret or the pairing code (it also holds the address) into the extension once. `/send`, `/status` and the VoiceStudio GET calls (health, voices, models) need `Authorization: Bearer <secret>`; a wrong secret waits 500 ms and gets 401. `/info` and the OBS page (ID only) stay open. Show or renew it: page `/network`, Windows tray "Pairing secret...", `--show-secret`, `--new-secret`.
+- **`/info`** reports `kind: "voicestudio"` and `protocol: 3`.
+- **VoiceStudio only.** The `/tts` proxy and the overlay `endpoint` are removed. Port 8787 is shared with SimpleVoice OBS's relay, so one runs at a time; if the other holds the port you get a clear message.
+- Fixed: `--show-secret --port N` printed a pairing code with port 8787.
+- **Tested:** `go vet`, `go test -race`, the Node tests against the built program, and a real Chrome with the real extension against this relay. **Not verified:** the Windows tray menu and secret page on a real Windows PC; macOS and Linux on real machines; against a real VoiceStudio.
+
 ## 0.1.3
 Works with extension 0.3.2 (and 0.3.1, 0.3.0, 0.2.0, 0.1.1 as before). No change in behavior.
 

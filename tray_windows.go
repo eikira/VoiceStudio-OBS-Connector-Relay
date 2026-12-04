@@ -99,6 +99,7 @@ const (
 	idAutoUp = 9
 	idNet    = 10
 	idVS     = 11
+	idPair   = 12
 	idOK     = 1
 	idCancel = 2
 )
@@ -356,7 +357,7 @@ func runUI(r *relay, cfg config) {
 			}
 			pAppendMenu.Call(m, flags, id, p)
 		}
-		add(mfString|mfGrayed|mfDisabled, 100, "VoiceStudio OBS Connector Relay "+version+" - "+statusText)
+		add(mfString|mfGrayed|mfDisabled, 100, "VoiceStudio OBS Connector Relay Version "+version+" - "+statusText)
 		if latest, avail := r.upd.state(); avail {
 			add(mfString, idUpdate, "Update available: "+latest+" - open download page")
 		}
@@ -366,6 +367,7 @@ func runUI(r *relay, cfg config) {
 		add(mfString, idPort, "Change port...")
 		add(mfString, idNet, "Listening address (network)...")
 		add(mfString, idVS, "VoiceStudio address...")
+		add(mfString, idPair, "Pairing secret...")
 		updFlags := uintptr(mfString)
 		if updatesEnabled() {
 			updFlags |= mfChecked
@@ -394,6 +396,8 @@ func runUI(r *relay, cfg config) {
 			openPortDialog()
 		case idVS:
 			shellOpen("http://"+dialHost(cfg)+":"+cfg.port+"/network#voicestudio", "")
+		case idPair:
+			shellOpen("http://"+dialHost(cfg)+":"+cfg.port+"/network#pairing", "")
 		case idNet:
 			shellOpen("http://"+dialHost(cfg)+":"+cfg.port+"/network", "")
 		case idDir:

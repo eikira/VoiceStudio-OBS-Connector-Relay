@@ -1,4 +1,4 @@
-VoiceStudio OBS Connector Relay 0.1.3 - macOS (Intel and Apple Silicon)
+VoiceStudio OBS Connector Relay 0.1.5 - macOS (Intel and Apple Silicon)
 =======================================================================
 
 What it is: a small background program that connects the VoiceStudio+SimpleVoice OBS Connector
@@ -17,6 +17,16 @@ VOICESTUDIO ADDRESS (where this relay finds VoiceStudio)
   ("Network Address.command" opens the page), or run  --set-voicestudio http://ADDRESS:3900 .
   VoiceStudio itself must accept connections from the network in that case.
 
+PAIRING (required)
+  The relay makes a secret the first time it starts. The extension speaks nothing until you paste the
+  secret (or the pairing code, which also holds the address) once into the extension settings, section
+  "Pairing with Speechrelay", and press Connect. Copy them from the relay's page: double-click "Network Address.command" and open the secret page it links to; or run  --show-secret
+  New secret: run  --new-secret. The extension can never read or reset the secret. The OBS page needs only its ID.
+
+ONE RELAY AT A TIME
+  This relay serves VoiceStudio only. SimpleVoice OBS has its own relay. Both use port 8787, so run only one;
+  each tells you when the other one is using the port.
+
 LISTENING ADDRESS (for OBS or the extension on another computer)
   By default the relay answers only on this PC. To use it from another computer, choose the
   address of your real home or office network (NOT a VPN adapter):
@@ -28,7 +38,7 @@ LISTENING ADDRESS (for OBS or the extension on another computer)
   and copy the new OBS Browser Source URL.
   IMPORTANT: the extension reaches the relay at the Relay address you set there. If you changed
   the port, set the same port in the Relay address.
-  There is no password: anyone on that network who knows your OBS ID can send speech. Use only a
+  The extension needs the pairing secret for everything; the OBS page needs only its ID. Use only a
   network you trust.
 
 UPDATES The relay asks GitHub once a day if a newer version exists and writes it to the log.

@@ -4,7 +4,8 @@
 // VoiceStudio through the relay. The relay knows where VoiceStudio is (setting VOICESTUDIO, default
 // http://127.0.0.1:3900, which is right when VoiceStudio runs on the same computer as the relay) and passes
 // a few calls through: the voice list, the model list, the health check and the speech request. The
-// extension and the OBS page then only need the relay's address. Nothing else is passed through.
+// extension and the OBS page then only need the relay's address. Nothing else is passed through. The calls the extension
+// makes need the pairing secret (pair.go); the speech request comes from the OBS page, which only has the ID.
 
 package main
 
@@ -81,8 +82,12 @@ func (r *relay) handleVS(w http.ResponseWriter, req *http.Request, path, id stri
 	var body io.Reader
 	switch {
 	case req.Method == http.MethodGet && vsGetPaths[path] != "":
+		if !r.paired(w, req) {
+			return true
+		}
 		upPath = vsGetPaths[path]
 	case req.Method == http.MethodPost && path == "/vs/v1/audio/speech":
+		// The OBS page asks for the audio and has only the ID (no secret in the OBS URL).
 		if !idRe.MatchString(id) {
 			fail(w, 400, "bad id")
 			return true
