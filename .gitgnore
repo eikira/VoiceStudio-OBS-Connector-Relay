@@ -1,0 +1,7 @@
+# build output
+/dist/
+/voicestudio-obs-relay
+*.exe
+*.zip
+# tooling
+__pycache__/
