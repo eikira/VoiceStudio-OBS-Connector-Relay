@@ -1,180 +1,109 @@
-# VoiceStudio OBS Connector Relay
+# VoiceStudio+SimpleVoice OBS Connector
 
 [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE)
 
-A small background program that connects the **[VoiceStudio+SimpleVoice OBS Connector](https://github.com/eikira/VoiceStudio-SimpleVoice-OBS-Connector)** browser
-extension (Chrome and Firefox) to **OBS Studio**. It is the second half of a pair: the extension reads your stream chat,
-this relay carries the speech request to OBS, where an invisible Browser Source plays it.
+A Chrome and Firefox extension that **reads stream chat aloud with your own voices**, through OBS. The speech is made by **[VoiceStudio](https://voicestudio.sh)** or by **[SimpleVoice OBS](https://github.com/eikira/SimpleVoice-OBS)**; you choose in Settings (the relay you pair with decides).
 
-> **You need both.** This relay does nothing on its own. Get the browser extension here:
-> **[VoiceStudio-SimpleVoice-OBS-Connector](https://github.com/eikira/VoiceStudio-SimpleVoice-OBS-Connector)**
+    chat:  !voice hello everyone      ->  the voice linked to !voice says "hello everyone"
+    chat:  :choppa:                   ->  the sound clip of the emote :choppa: plays (SimpleVoice OBS)
 
-## What it does
+Viewers type a command and some text. The extension picks up the messages that start with one of your commands, sends the text to VoiceStudio or SimpleVoice OBS on your own computer, and the voice plays in your stream through an OBS Browser Source. Every command has its own voice and speed. Optionally it reads **every chat line**, and it can play **soundbites** (a sound clip per emote). By default everything else in chat is ignored.
 
-    browser extension  --->  this relay  --->  OBS Browser Source
-    (reads !commands         (127.0.0.1:8787)    (plays the audio)
-     from your chat)              |                    |
-                                  +---- VoiceStudio ---+   (voices, models and speech are passed
-                                        (your voices)       through the relay)
-
-- Gives every user an OBS Browser Source URL with their own unique ID.
-- Plays requests one after another, in order, through OBS.
-- **Passes VoiceStudio through.** The extension and the OBS page only talk to the relay; the relay asks
-  VoiceStudio for the voice list, the model list and the speech (VoiceStudio refuses requests that come
-  straight from a web page). Where VoiceStudio is, is a setting of the relay, so VoiceStudio can run on
-  another computer without a second address anywhere.
-- **Listening address.** By default only this computer can reach the relay. For OBS or the extension on
-  another computer you choose your real network address on a page of the relay (adapter names shown,
-  VPN adapters flagged). See "Another computer" below.
-- **Mandatory pairing.** The relay makes a secret the first time it starts and shows it (and a pairing code that also holds the address) on its page
-  (`/network`, Windows tray menu "Pairing secret..."; `--show-secret`, `--new-secret`). Paste one of them once into the extension, section
-  "Pairing with Speechrelay". The extension can never read or reset it. The OBS page needs only its ID.
-- **VoiceStudio only.** SimpleVoice OBS has its own relay. Both use port 8787, so one runs at a time; each says so when the other holds the port.
-- One file, nothing to install. Runs silently in the background (Windows: notification-area icon
-  with a Stop button).
-
-## Requirements
+## What you need
 
 | | |
 |---|---|
-| **System** | Windows 10 / 11, macOS (Intel or Apple Silicon), or Linux (x64 or ARM64) |
-| **OBS Studio** | with a Browser Source (included in OBS) |
-| **VoiceStudio** | running on the same computer as the relay, or on another one that the relay can reach (default `http://127.0.0.1:3900`; set on the relay, see below) |
-| **Browser extension** | [VoiceStudio+SimpleVoice OBS Connector](https://github.com/eikira/VoiceStudio-SimpleVoice-OBS-Connector) 0.3.0 or newer (Chrome, a Chromium-based browser, or Firefox) |
+| **Browser** | Chrome (other Chromium browsers should work, untested) or Firefox 128 or newer |
+| **OBS Studio** | any recent version (Browser Source) |
+| **Chat** | Twitch, YouTube, Rumble or Kick chat open in your browser (normal page or popout) |
+| **Speech, setup A** | **[VoiceStudio](https://voicestudio.sh)** plus the **[VoiceStudio OBS Connector Relay](https://github.com/eikira/VoiceStudio-OBS-Connector-Relay/releases/latest)**, version 0.1.5 or newer (0.2.0 for the role check) |
+| **Speech, setup B** | **[SimpleVoice OBS](https://github.com/eikira/SimpleVoice-OBS/releases/latest)** (relay and voice engine in one program). version 1.1.0 or newer (1.2.0 for the OBS addresses and the role check) |
 
-No Node.js, Go or any other install is needed.
+The extension refuses to work without a running relay (or SimpleVoice OBS): the popup shows a red notice and the icon a red "!".
 
-## Download
+## Install
 
-Get the zip for your system from the **[latest release](https://github.com/eikira/VoiceStudio-OBS-Connector-Relay/releases/latest)**:
+1. Download `VoiceStudio-SimpleVoice-OBS-Connector-<version>.zip` from the [latest release](https://github.com/eikira/VoiceStudio-SimpleVoice-OBS-Connector/releases/latest) and unzip it. Keep the folder `VoiceStudio-SimpleVoice-OBS-Connector` somewhere permanent: Chrome uses the files in it directly.
+2. Chrome: `chrome://extensions` -> **Developer mode** -> **Load unpacked** -> choose that folder (the one with `manifest.json`).
+3. Install and start the relay (setup A) or SimpleVoice OBS (setup B).
 
-| System | File |
-|---|---|
-| Windows 10 / 11 | `VoiceStudio-OBS-Connector-Relay-<version>-Windows.zip` |
-| macOS | `VoiceStudio-OBS-Connector-Relay-<version>-macOS.zip` |
-| Linux | `VoiceStudio-OBS-Connector-Relay-<version>-Linux.zip` |
+**Firefox** installs permanently only through the Mozilla add-on page (signed); it then updates by itself. For a test, unzip the Firefox zip, open `about:debugging#/runtime/this-firefox` and choose **Load Temporary Add-on...** -> `manifest.json`. A temporary add-on, and its settings, are removed when Firefox closes: export your settings first (Settings -> 7).
 
-Unzip it. You get a folder named `VoiceStudio-OBS-Connector-Relay` (the same name for every version; put it somewhere permanent). Then:
+**Update:** download the new zip, unzip it over the old folder (or replace the old folder), then press **Reload** on the extension in `chrome://extensions`. Settings are kept as long as the folder is the same. Settings -> 6 shows when a new version exists and where the folder is. Nothing is installed automatically.
 
-- **Windows:** double-click `VoiceStudio-OBS-Connector-Relay.exe`. Stop it with `Stop Relay.vbs` or
-  the tray icon menu. Windows SmartScreen may warn about an unsigned program: *More info -> Run anyway*.
-- **macOS:** right-click `Start Relay.command` -> Open (first time only). Stop with `Stop Relay.command`.
-- **Linux:** `./start.sh`, stop with `./stop.sh`.
+**Coming from 0.1.1:** the folder name changed, so Chrome sees a new extension. Once: Settings -> Backup -> Export in the old one, load the new folder, then Import.
 
-Each zip has a short README with the details (changing the port, starting at login).
-The default port is **8787**; use `http://127.0.0.1:8787` as "Relay address" in the extension.
+## The popup
 
-## Another computer: listening address, VoiceStudio address, firewall
+One row of five address buttons: **global**, Rumble, YouTube, Twitch, Kick. A click copies that OBS address. A tiny green chain on a button means an OBS page is connected to that address, a crossed chain means none is. With VoiceStudio only the global button is used. *Send test* and *Settings* are below.
 
-**Listening address.** The relay answers on `127.0.0.1` (this computer only) until you choose otherwise. To reach it from another
-computer in your network, open the page where you choose the address: Windows tray menu *Listening address (network)...*,
-macOS `Network Address.command`, Linux `network.sh`, or `--open-network`. The page (it opens only on this computer):
+## Set up
 
-- lists the addresses of this computer with the **adapter name** beside each one;
-- offers private ranges only (192.168.x.x, 10.x.x.x, 172.16-31.x.x). Adapters that look like a VPN or a virtual adapter and the
-  100.64.x.x range are marked in red. Other addresses sit in a separate red-warned section and need a confirmation;
-- shows two notices: **choose your real home or office network, not a VPN adapter**, and **the extension reaches the relay at the Relay address you set there, so set the new address after a change**;
-- shows the address to enter in the extension (*Relay address*), with a Copy button.
+1. Click the extension icon -> **Settings**.
+2. **Pairing with Speechrelay** (top section, required): start the relay (VoiceStudio OBS Connector Relay for VoiceStudio, or SimpleVoice OBS). Its page shows a **secret** and a **pairing code** (the code also holds the relay's address). Paste one of them into the first line and click **Connect**. Everything below stays locked until the relay accepts the secret, and nothing is spoken before that. The extension can never read or reset the secret; *Forget secret* only removes it here. Which program makes the speech is chosen in the same section (**Detect** or the relay's own answer selects it).
+3. **1. OBS addresses:** in OBS add a Browser Source with an address shown there (it holds only an ID). With SimpleVoice OBS there is a **global** address (all platforms) and one per platform (Rumble, YouTube, Twitch, Kick); with VoiceStudio there is one address. *Refresh* asks the relay again; the last list is kept. *New ID* asks the relay for a new address (the old one stops working; paste the new one into OBS again). Do not tick "Shutdown source when not visible".
+4. **2. Commands and voices:** **Load voices**, add a command (up to 8 characters, the `!` is added for you) and pick a voice. **Test** plays a sample in OBS. After switching program, load the voices again. Each program keeps its own commands and voices.
+5. **Save**, open your chat (open tabs are picked up automatically) and use the popup's **Send test**.
 
-Saving restarts the relay. Without a browser: `--list-addresses`, then `--set-host ADDRESS`. Everything the extension does needs the pairing
-secret and the OBS page needs only its ID, so use a network address only on a network you trust.
+The relay and SimpleVoice OBS are separate: the standalone relay serves VoiceStudio only, SimpleVoice OBS has its own relay, and both use port 8787, so only one runs at a time. The relay finds VoiceStudio itself (default `http://127.0.0.1:3900`, set on the relay). A relay on another computer: paste its pairing code (it sets the address) and allow the browser's permission question.
 
-**Firewall.** Right after the relay starts on a network address it makes one short connection attempt from that address to the
-gateway of that network, so that Windows Firewall, simplewall or similar can ask about this program. Allow it for your private
-network. The answer to the attempt does not matter and nothing is sent to the internet. To test from the other computer, set the
-Relay address in the extension and click *Check now*.
+## Who may use a voice or a soundbite
 
-**VoiceStudio address.** The relay looks for VoiceStudio at `http://127.0.0.1:3900` (VoiceStudio on the same computer). If VoiceStudio
-runs on another computer, enter its address on the same page (section *VoiceStudio address*, with a check), in the tray menu
-*VoiceStudio address...*, with `--set-voicestudio http://ADDRESS:3900`, or as `VOICESTUDIO=` in `settings.txt`. VoiceStudio itself
-must accept connections from the network in that case.
+Each voice and each soundbite has a **level**: everyone, subscribers, Rumble supporters (any whale: gray, yellow or blue), moderators, admins or only the channel owner. Reaching a level also reaches every level below. The supporter level is sitewide: it shows what a person gave to Rumble in total. (Voices saved with the old yellow or blue levels now read "supporters".)
 
-## Updating
+Levels above "everyone" are checked on Rumble, YouTube, Twitch and Kick. The chat page's badges are used first. If they are not enough, the extension asks the relay (signed call), which knows more than the page does: on **Rumble** and **Twitch** whether a name is a subscriber or the channel's owner (connect the platform in the relay: SimpleVoice OBS has a page per platform, the standalone relay has its settings page); on **YouTube** and **Kick** only whether a name is the channel's owner (neither platform offers a public list of members or subscribers). Everything else stays "everyone". The keys and logins stay in the relay; this extension has no key box and never sees a key. (Versions before 0.4.0 kept the Rumble key in the browser and read the chat from Rumble's API every 0.75 seconds; that is gone, the chat is always read from the chat page.) If a command is not read, the popup says why.
 
-The relay tells you when a new version is out, but **never installs anything by itself**. You update by hand:
+## Soundbites (SimpleVoice OBS)
 
-1. Stop the relay (Windows: tray icon -> *Stop relay and exit*; macOS/Linux: the stop script).
-2. Download the new zip from the [latest release](https://github.com/eikira/VoiceStudio-OBS-Connector-Relay/releases/latest) and unzip it.
-3. Copy **everything inside** the unzipped folder (not the folder itself) over the old files in the folder where the relay lives. **Keep your own `settings.txt`** if you changed the port.
-4. Start the relay again.
+A soundbite is a short sound clip (up to 15 seconds) for an emote written like `:choppa:`. Rumble writes its emotes this way; for the other sites type the emote name yourself.
 
-**Where is the relay's folder?** Windows: tray icon -> *Open relay folder*. Any system: in the extension's
-settings click *Open relay folder* (the relay must be running), or run the program with `--open-folder`.
+- **Loader (optional):** paste the address of a stream or its chat popout and click *Load emotes* (or *Open in a tab* when the site shows a security check) to list the emotes. Rumble also shows the channel name and the subscriber-only emotes; YouTube custom emoji are read from the chat page (written from other tools' experience, not yet tried on a real YouTube page).
+- **Add a soundbite:** pick or type the emote, choose a sound file (up to 50 MB, converted by SimpleVoice OBS), a volume, and send it. Adding an existing name replaces its sound.
+- **Manage:** *Load soundbites* lists them with play test, rename, remove (click twice) and the level. Adding and managing need the pairing secret; the buttons stay gray until it is saved.
+- **Spam protection:** the same clip plays at most once every 20 seconds, no matter who writes it, and a different clip waits 10 seconds after any clip. A clip that has to wait is skipped, the rest of the message stays. Both numbers can be changed or set to 0, which is not recommended.
+- A message with several clips and text plays in the written order as one piece (at most 6 clips, 30 seconds).
+- With VoiceStudio there are no soundbites: section 3 is folded and unusable.
 
-**How you are told:** Windows shows a message at the tray icon and adds *Update available* to its menu.
-On every system the relay writes it to its log and the extension's settings show the relay's version
-and whether a newer one exists. `--check-update` (or the *check-update* script in the macOS and Linux zips) asks right away.
-The daily check can be switched off in the tray menu, or with `UPDATECHECK=off` in `settings.txt`.
+## Add a voice (SimpleVoice OBS, graphics card engine)
 
-## Build from source
+In section 2: send a recording of one clear speaker (3 to 10 seconds work best, up to 20 are accepted; at most 50 MB). SimpleVoice OBS writes down the words, you check them, then save the voice. One at a time; the block stays folded until the graphics card engine runs and the relay is paired.
 
-    ./build.sh          # needs Go 1.21+ and zip; writes the download zips to ./dist
-    go build .          # just the program for this machine
+## Read all chat (optional)
 
-One Go program using only the standard library (no third-party code). The Windows notification-area
-icon is made with direct Win32 calls. The icon on the .exe comes from `rsrc_windows_*.syso`
-(regenerate with `python3 tools/mkico.py && python3 tools/mksyso.py`, needs `pip install pillow`).
+Section 4. Every chat line is read, not only commands; lines starting with `!` stay commands. Choose one fixed voice, a random voice per message, or a random voice per chatter (kept for the session). Optionally say the chatter's name first ("Paul says: ...") with its own voice. Not read: links, lines of only emotes, unknown `!` lines (switchable), ignored names (bots) and lines with a blocked word. Protection: a cooldown per chatter and a limit of waiting lines. Everything typed in chat is spoken on your stream, so use the block lists and keep your platform's rules.
 
-Tests: `go vet ./... && go test -race ./...` (no extras), and with Node 18+: `go build -o relay-test . && node --test tests/*.test.js`
+## Backup
 
-## Command line
-
-    --port N        listen on port N (default 8787)
-    --host H        listen address (default 127.0.0.1 = this computer only)
-    --list-addresses     list the addresses of this computer with their adapters
-    --set-host ADDRESS   save the listening address (an address from --list-addresses, or 127.0.0.1)
-    --yes-not-private    with --set-host: confirm an address that is not in a private range
-    --open-network       open the page where the listening address and the VoiceStudio address are set
-    --set-voicestudio URL  save where this relay finds VoiceStudio (default http://127.0.0.1:3900)
-    --set-port N    save the port to settings.txt (1024-65535)
-    --stop          close a running relay (this computer only)
-    --open-folder   open the folder the program runs from
-    --check-update  ask GitHub whether a newer version exists and print the answer
-    --set-updates on|off   switch the daily update check on or off (saved to settings.txt)
-    --version
-
-Settings live in `settings.txt` next to the program (`PORT`, `HOST`, `VOICESTUDIO`, `UPDATECHECK`). Command line beats
-environment variables (`PORT`, `HOST`, `VOICESTUDIO`) beats the file.
-
-## HTTP interface
-
-| Route | Use |
-|-------|-----|
-| `GET /overlay.html?id=ID`, `/overlay.js` | the OBS browser source page (embedded in the program) |
-| `GET /events?id=ID` | Server-Sent Events: what the OBS page listens to |
-| `POST /send?id=ID` (needs `Authorization: Bearer <secret>`) | the extension posts a speech request (validated, then sent to every OBS page with that ID). Optional fields (0.0.7): `intro` (a second clip `{text, voice, model, speed}` that is played first), `kind` (`chat` for read-all lines) and `maxQueue` (1-100, waiting chat lines before the oldest are dropped). |
-| `GET /status?id=ID` (Bearer) | `{ok, listeners}`; this is also the extension's secret check (wrong secret: 500 ms delay, then 401) |
-| `GET /vs/health`, `/vs/v1/audio/voices`, `/vs/v1/models`; `POST /vs/v1/audio/speech?id=ID` (the voice list, models and health need the Bearer secret; the speech call is the OBS page's and needs only the ID) | passed through to VoiceStudio at the address set in the relay (`VOICESTUDIO`). Nothing else under `/vs/` is passed. |
-| `GET /info` (open, no secret) | `{ok, name, kind: "voicestudio", version, protocol, listening, adapter, voicestudio, updateCheck, latest, updateAvailable, downloadUrl}`: the program's name and version, the protocol number (3 since 0.1.5; extension 0.3.5 needs 3), where it listens (and the adapter), where it looks for VoiceStudio, and what the update check found |
-| `GET /network`, `GET /api/network`, `POST /api/network/host`, `GET/POST /api/voicestudio` | the page and calls for the listening address and the VoiceStudio address. This computer only (it counts the PC's own addresses too); the POSTs also need the header `X-Relay-Open: 1`. |
-| `POST /open-folder` | opens the relay's own folder in the file manager. Only from this computer and only with the header `X-Relay-Open: 1`. |
-| `POST /shutdown` | closes the relay. Only from this computer and only with the header `X-Relay-Stop: 1`. |
-
-The ID is the secret: 8-64 characters `[A-Za-z0-9_-]`, generated by the extension. The relay listens on
-`127.0.0.1` by default. To use it from another computer, choose the address of your real home or office network (not a VPN adapter) on the `/network` page (tray menu, `Network Address.command` or `network.sh`). Then anyone on that network who knows an ID can send speech. `HOST=0.0.0.0` (all adapters) still works but is not recommended.
-
-## Support the project
-
-This project is free and always will be. If it is useful to you and you would like to say thanks, you can:
-
-- Follow the channel and like the videos. It costs nothing and helps a lot.
-- Donate via [Ko-fi](https://ko-fi.com/V7V6175QA3), [Streamlabs](https://switzerlandplayit.com/tips) or [PayPal](https://www.paypal.com/donate?business=switzerland.playit@gmail.com&currency_code=USD)
-- Send something from the wishlists: [Amazon](https://www.amazon.de/hz/wishlist/ls/3HC3NSU1P8V0Q?ref_=wl_share) or [Steam](https://store.steampowered.com/wishlist/id/eikira/)
-
-Donations are optional and do not unlock anything. Every feature stays free for everybody.
+Chrome keeps the settings together with the extension: deleting the folder loses them. **Settings -> 7** exports everything (commands, voices, options, addresses and the OBS ID) to one file and imports it again. The pairing secret is never exported. The relays have their own backup (SimpleVoice OBS: page *Backup & restore*; the standalone relay: its settings page). Keep the file private.
 
 ## Privacy
 
-The relay only talks to your own computer (or your network), to your VoiceStudio and, once when it starts on a network address, to the gateway of that network (the firewall connection attempt, see above). The one exception is the
-update check: once a day it asks `api.github.com` which release is the newest (a public page). Nothing about you,
-your settings or your chat is sent. GitHub sees your IP address, like any website you visit. Switch it off with
-`UPDATECHECK=off` in `settings.txt` or in the tray menu.
+- Chat, commands and settings go only to your relay, VoiceStudio or SimpleVoice OBS, never to a server of mine.
+- **Update check:** at most once a day the extension asks `api.github.com` which release is newest (a public page; GitHub sees your IP address). Switch it off in Settings -> 6.
+- Only messages starting with `!` (or holding a soundbite emote) are looked at, unless *Read all chat* is on.
+- Access: the four chat sites and `127.0.0.1` / `localhost`. A relay on another computer is contacted only after you allow that address. The pairing secret goes only to your relay.
+
+## Troubleshooting
+
+- **Red "NOT WORKING" in the popup:** the relay or SimpleVoice OBS is missing, not running or too old. Start it; the notice goes away by itself.
+- **Relay "not reachable":** the address in Settings must match the relay's port (default 8787).
+- **Voices missing with SimpleVoice OBS:** the list depends on the running engine (own voices: graphics card engine; built-in voices: processor engine). Click *Load voices* again.
+- **Chat "not detected":** open your chat page; if it is open already, refresh it (F5).
+- **Silence in OBS:** the Browser Source must be connected: in the popup the address button of the global address shows a green chain (crossed chain: no OBS page is connected to that address).
+- **A chat site changed its layout:** open an [issue](https://github.com/eikira/VoiceStudio-SimpleVoice-OBS-Connector/issues) and say which site.
+
+## Develop
+
+Plain JavaScript, no build step, no libraries. Load the `extension/` folder with *Load unpacked*. Tests: `node --test tests/*.test.js` (Node 18+, no installs). Packages: `sh package.sh` (needs `zip` or 7-Zip). Details for contributors and AI assistants: [AGENTS.md](AGENTS.md).
+
+### Build on GitHub (Actions)
+
+Under *Actions* in the repository there are three workflows, `Build Extension for Linux`, `... for macOS` and `... for Windows`. **None of them starts by itself** (no push, tag or upload starts anything); open one in the left list, press *Run workflow* and choose. Each builds that system's download from the source in the repository and attaches the zip to the run (*Artifacts*). When the build is done, a **draft** release `v<version>` appears on the *Releases* page (or is filled, if one exists) with the matching entry of `CHANGELOG.md` as its description and the zip attached; nothing is published until you press *Publish release*. Start the three one after another, not at the same moment, when you want all of them in one draft. The tests (those that need no relay) run in the Linux workflow (tick box). The Chrome and Firefox zips are the same on every system; the three workflows exist so you can start whichever you like. These workflows were written without being able to run them on GitHub; if one fails, the log of the failed step says why.
+
+## Support the project
+
+Free and always will be. If it is useful, follow the channel, or donate via [Ko-fi](https://ko-fi.com/V7V6175QA3), [Streamlabs](https://switzerlandplayit.com/tips) or [PayPal](https://www.paypal.com/donate?business=switzerland.playit@gmail.com&currency_code=USD), or send something from the [Amazon](https://www.amazon.de/hz/wishlist/ls/3HC3NSU1P8V0Q?ref_=wl_share) or [Steam](https://store.steampowered.com/wishlist/id/eikira/) wishlist. Donations are optional and unlock nothing.
 
 ## Free and open source
 
-Free to use, share and modify, under the **GNU General Public License v3.0** (see [LICENSE](LICENSE)).
-This software comes with no warranty. Copyright (C) 2026 eikira.
-
-Inspired by [Social Stream Ninja](https://github.com/steveseguin/social_stream) (also GPL-3.0); no
-SSN code is included. Not affiliated with or endorsed by VoiceStudio, OBS Project, Social Stream
-Ninja, Twitch, YouTube, Rumble or Kick. Those names belong to their owners.
+GNU General Public License v3.0 (see [LICENSE](LICENSE)), no warranty. Copyright (C) 2026 eikira. Inspired by [Social Stream Ninja](https://github.com/steveseguin/social_stream) (also GPL-3.0); the chat-page selectors were worked out by studying how it reads chat, no SSN code is included. Not affiliated with or endorsed by VoiceStudio, OBS Project, Social Stream Ninja, Twitch, YouTube, Rumble or Kick; those names belong to their owners.

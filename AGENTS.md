@@ -1,96 +1,124 @@
-# AGENTS.md: VoiceStudio OBS Connector Relay
+# AGENTS.md: VoiceStudio+SimpleVoice OBS Connector (browser extension)
 
-Notes for AI coding assistants and new contributors. Read this before changing code.
-User-facing docs are in README.md. Version history is in CHANGELOG.md.
+For AI coding assistants and new contributors. Read this before changing code. User docs: README.md. Version history: CHANGELOG.md.
 
 ## What this is
 
-A small native program written in Go (standard library only, one binary, no installer, no runtime needed).
-It connects the browser extension (Chrome, Firefox) to OBS and runs on Windows 10/11 (tray icon, no window), macOS and Linux.
-The extension is a separate project: https://github.com/eikira/VoiceStudio-SimpleVoice-OBS-Connector
+A Manifest V3 extension for Chrome and Firefox. It watches live chat on Twitch, YouTube, Rumble and Kick (normal page or popout), takes messages that start with a configured command (`!voice hello`), maps each command to a voice, and has the text spoken in OBS. It can also read every chat line, and it plays soundbites (a sound clip per `:emote:`).
+
+Speech is not made here. Two local programs make it, both with an OpenAI-compatible API (`POST /v1/audio/speech`): **VoiceStudio** (default `http://127.0.0.1:3900`, reached through the standalone VoiceStudio OBS Connector Relay) and **SimpleVoice OBS** (`https://github.com/eikira/SimpleVoice-OBS`; relay and voice engine in one program, default `http://127.0.0.1:8787`). The user chooses in Settings -> 2 (`config.engine`).
 
 ```
-Extension --POST /send?id=ID--> Relay --SSE /events?id=ID--> OBS Browser Source (overlay.html)
-                                  |                                        |
-                                  +<--- POST /vs/v1/audio/speech ----------+
-                                  |
-                                  +--- /vs/* (voices, models, health, speech) ---> VoiceStudio (address: VOICESTUDIO setting)
+chat page --content script--> background.js (service worker) --POST /send--> relay --SSE--> OBS Browser Source
+                                                                                                  |
+                                              plays audio <-- relay <-- VoiceStudio or SimpleVoice OBS engine
 ```
 
-- Default address `127.0.0.1:8787`. Only this computer can reach it unless the user chooses a LAN address (page `/network`, `--set-host`; see `network.go`). Private ranges are offered, VPN-looking adapters are flagged, and the saved address falls back to 127.0.0.1 if the PC no longer has it. Requests "from this computer" include the PC's own addresses (`isLocalClient`), because a LAN-only relay is reached through that address.
-- The ID is the secret that pairs one extension with one OBS source (8-64 chars `[A-Za-z0-9_-]`).
-- **Why the relay exists:** VoiceStudio refuses requests that come from web pages. A request made by this program is
-  not one. Since 0.1.1 the extension and the OBS page talk **only to the relay**: `vs.go` passes four calls (`GET /vs/health`,
-  `/vs/v1/audio/voices`, `/vs/v1/models`, `POST /vs/v1/audio/speech?id=`) to the address in `VOICESTUDIO` (default `http://127.0.0.1:3900`, set
-  with `getVoiceStudio`/`setVoiceStudio`, saved by `/api/voicestudio`, `--set-voicestudio` or the tray menu). Nothing else under `/vs/` is
-  passed. The `/tts` proxy and the overlay `endpoint` were removed in 0.1.5.
-- **Pairing (0.1.5, protocol 3):** `pair.go`. The relay owns the secret (`pairing-secret.txt`, 24 hex chars); it is shown on `/network` (this computer only), by `--show-secret` and `--new-secret`, and carried in the pairing code `SVOBS1-<base64url JSON {a,s}>-<CRC-32>`. `/send`, `/status` and the `/vs/` GET calls (health, voices, models) need `Authorization: Bearer`; `/info` (reports `kind: voicestudio`) and the OBS page's own calls (events, overlay, `POST /vs/v1/audio/speech?id=`) do not. The extension can never fetch or reset the secret.
-- **Strict separation:** this relay serves VoiceStudio only; SimpleVoice OBS has its own relay on the same port 8787. `portBusyMessage` names the other program.
+The OBS Browser Source URL is `<relay>/overlay.html?id=<ID>` (the global address; SimpleVoice OBS 1.2.0 also has `<relay>/alerts?id=<ID>` per platform). Since 0.4.0 the **relay owns the IDs**: the first extension that connects keeps the ID it made (`POST /v1/alerts/adopt`, once), later the relay's global ID is followed (`obsUrls()` writes it to `config.overlayId`); the ID (8-64 chars `[A-Za-z0-9_-]`) is a secret per user.
+
+## Names (exactly these)
+
+| Thing | Name |
+|---|---|
+| Extension | VoiceStudio+SimpleVoice OBS Connector (before 0.2.0: "VoiceStudio OBS Connector") |
+| Repository | `eikira/VoiceStudio-SimpleVoice-OBS-Connector` |
+| Folder inside the release zip | `VoiceStudio-SimpleVoice-OBS-Connector`. **Never rename it**: Chrome ties the extension ID, and so the saved settings, to the folder path. |
+| Release zip | `VoiceStudio-SimpleVoice-OBS-Connector-<version>-Chrome.zip` and `...-Firefox.zip` |
+| Relay for VoiceStudio | VoiceStudio OBS Connector Relay (`eikira/VoiceStudio-OBS-Connector-Relay`) |
+| Voice side | SimpleVoice OBS (product, `eikira/SimpleVoice-OBS`), SimpleVoice OBS Relay (its background program) |
 
 ## Files
 
 | Path | Role |
 |---|---|
-| `main.go` | Version, flags (`--port --host --set-port --set-host --yes-not-private --list-addresses --open-network --set-voicestudio --stop --open-folder --check-update --set-updates --restarted --version`), settings file, start and restart logic. |
-| `network.go`, `network.html` | Listening address: adapter list (`listAdapters`, `classifyIP`, `looksVirtual`), `isLocalClient`, `dialHost`, `resolveHost` (fallback to 127.0.0.1), the page `/network` and `/api/network*`, `/api/voicestudio`. The page has the two prominent notices and the firewall note. |
-| `vs.go` | VoiceStudio pass-through (`handleVS`), the VoiceStudio address (`cleanVoiceStudioURL`), `describeErr`, `vsStatus`. |
-| `probe.go`, `gateway_windows.go`, `gateway_other.go` | The firewall connection attempt after start on a network address (`firewallProbe`) and the gateway lookup. |
-| `proc_windows.go`, `proc_other.go` | `restartSelf` / `restartEnabled` (`RELAY_NO_RESTART=1` switches the restart off for tests). |
-| `server.go` | HTTP server: `/send`, `/events` (SSE hub), `/status`, `/info`, `/open-folder`, `/shutdown`, static overlay files. |
-| `update.go`, `update_test.go` | Update check: asks GitHub for the newest release tag once a day, compares versions, remembers the result. `go test` covers the version comparison. |
-| `overlay.html`, `overlay.js` | The OBS Browser Source page. Embedded into the binary with `//go:embed`. Plays the speech. |
-| `tray_windows.go` | Windows tray icon, menu (status page, open folder, log, change port, update entries, autostart), "Change port" window, autostart registry key. Raw Win32 calls through `syscall`, no libraries. |
-| `tray_other.go` | macOS and Linux: no tray, runs in the terminal; `openPath` uses `open` / `xdg-open`. |
-| `relay.ico`, `rsrc_windows_*.syso` | Icon and Windows resources. `tools/mkico.py` and `tools/mksyso.py` regenerate them. |
-| `build.sh` | Cross-compiles all targets and makes the zips (`VoiceStudio-OBS-Connector-Relay-<version>-<OS>.zip`). The folder inside each zip is always `VoiceStudio-OBS-Connector-Relay`, without version or OS, so an update can replace it. |
-| `packaging/` | Per-OS files that go into the zips (start/stop/change-port scripts, README.txt). |
-| `*_test.go` | Go unit tests (network, VoiceStudio pass-through, probe, update version comparison). |
-| `tests/relay.test.js`, `tests/update.test.js`, `tests/protocol2.test.js`, `tests/network.test.js` | Tests that start the compiled binary and talk to it over HTTP. The update tests use a fake GitHub server and a fake file manager. |
+| `extension/manifest.json` | MV3 manifest, must equal `manifests/chrome.json`. Permissions: `storage`, `scripting`; hosts: the chat sites, `127.0.0.1`, `localhost`; other hosts only as optional permissions asked on a click. |
+| `manifests/chrome.json`, `firefox.json` | Differ only in `background`, `content_security_policy` and `browser_specific_settings` (Firefox only) (no `version_name` any more). `package.sh` builds both zips and refuses if the manifests disagree. |
+| `extension/background.js` | Service worker: config, command to voice mapping, level checks (badges, then the relay's role check), soundbite limits, queue, relay gate, update check, the OBS address calls (`obsUrls`, `obsNewId`). |
+| `extension/content/common.js` + `twitch.js` `youtube.js` `rumble.js` `kick.js` | `VSCapture` (shared capture) and one file per site with only its selectors. **Content scripts must be plain ASCII** (a test checks it; use `\uXXXX`), else Chrome refuses the file. |
+| `extension/lib/shared.js` | All pure logic (parsing, validation, levels, `roleGroup`, export/import, emote parsing, pairing code, spam limits, signed calls). Unit tested. |
+| `extension/options.html/js`, `popup.html/js`, `ui.css` | Settings page and toolbar popup. |
+| `tests/` | `shared.test.js`, `background.test.js` (background.js in a fake browser, with a fake relay incl. the role check and address calls), `e2e.test.js` (the real signing code against the real relays: set `RELAY_BIN_VS` and `RELAY_BIN_SV`; skipped without). Run `node --test tests/*.test.js` (list the files; do not pass a directory). |
+| `extension/icons/url-*.webp` | The five logos of the popup and the address rows (30 px high WebP). |
 
-## Design rules (keep these)
+## Settings page (sections)
 
-- **Standard library only.** No third-party Go modules. `go.mod` has no requirements.
-- **Small binary, quiet.** Windows build uses `-H windowsgui` so no console window or taskbar button appears.
-- **Windows 10 and 11 only.** Windows 7/8 are not supported on purpose (current Go needs Windows 10).
-- **This computer only by default.** The listening address is `127.0.0.1` until the user chooses a LAN address. `/shutdown`, `/open-folder`, `/network` and `/api/*` only work from this computer (`isLocalClient`: loopback or one of the PC's own addresses) and the changing ones need a custom header. Offer private ranges only; flag VPN-looking adapters; non-private addresses need an explicit confirmation. Never offer `0.0.0.0` on the page.
-- **Firewall probe:** one TCP attempt from the listening address to the gateway (port 80) after start on a network address, never in loopback mode, never to the internet.
-- **Proxy errors** are mapped to the same short codes the overlay expects: `ECONNREFUSED`, `ENOTFOUND`, `ETIMEDOUT`.
-- **GPL-3.0.** Keep the license, the copyright header (eikira), `THIRD-PARTY-NOTICES.txt` (Go's BSD license) and the credit to
-  Social Stream Ninja (inspiration only; no SSN code).
-- **Updates are manual.** The update check only informs (log, tray, `/info`, extension settings). Never download, replace or run files
-  from the internet. The download page is the fixed `releasePage` constant, never a URL taken from GitHub's answer.
-- The update check is on by default, can be switched off (`UPDATECHECK=off`, tray menu, `--set-updates`), and must stay quiet when GitHub is unreachable.
-- `RELAY_UPDATE_URL` (environment variable) points the check at a fake server. It exists for the automatic tests only.
-- `/open-folder` and `/shutdown` must stay protected: this computer only plus a custom header. Never add those headers to the CORS allow-list.
-- **Protocol version:** `/info` reports `protocol` (`protocolVersion` in `server.go`, 2 since 0.0.7). Extension 0.1.1+ refuses to speak unless it is >= 2. Raise it when the extension needs something new from the relay; keep old fields working.
-- `/send` payload extras (0.0.7): `intro`, `kind` (only `chat`), `maxQueue` (1-100, only for chat). `validate()` rejects a malformed `intro` with 400. The overlay requests both clips in parallel, waits for both, plays intro then message; chat-kind items beyond `maxQueue` drop the oldest waiting chat item.
-- Keep the HTTP interface compatible: the extension and overlay depend on `/send`, `/events`, `/status`, `/vs/*` and `/info` (which the extension reads: `name`, `listening`, `adapter` and `voicestudio` too; the extension decides from `voicestudio` whether this relay can pass VoiceStudio through).
+"Pairing with Speechrelay" (top, unnumbered: relay address, secret/code, Connect, Forget secret, program select, Detect) - everything below sits in `<fieldset id="lockBox">` and is disabled until paired - 1 OBS addresses (global + per platform) - 2 Commands and voices (default model + Load, VoiceStudio only; Add a voice) - Stream/Chat address Loader (unnumbered) - 3 Soundbites - 4 Read all chat - 5 Behavior - 6 Updates - 7 Backup - Debug timing (unnumbered). Each section is its own page (`section.page`, shown by the address hash: `#commands`, `#commands/loader`; `options.js` "left menu and tabs"); a sticky left menu (`nav.side`) links the pages; pages with several parts have a tab row (`.tabs a[data-tab]` and `[data-pane]`; the tabs are links because a disabled fieldset would freeze buttons). Dark is the default, `lib/theme.js` switches to light (`html[data-theme]`, kept in `localStorage` as `vs-theme`; also used by the popup). The Save bar (`#savebar`) sticks to the bottom of every page but Pairing. Texts are short lines; notes sit behind a closed "Info" arrow, crucial lines stay visible. Elements with class `vsOnly` / `svOnly` show only for that engine (`body.sv`, set in `applyEngine`). The Add a voice tab is shown for both engines; with VoiceStudio its controls (`data-svonly`) stay disabled and gray with a short message (adding voices to VoiceStudio is only an idea). With VoiceStudio, section 3 (Soundbites) is disabled (`#sbSet`, note `#sbWhy`) and the tabs Add a voice and Chat address loader are hidden.
 
-## Settings
+## Config, storage and engines
 
-`PORT`, `HOST` and `VOICESTUDIO` are saved in `settings.txt` next to the executable, or in the user config folder if that is not writable.
-`--set-port N`, `--set-host` and `--set-voicestudio` write it, `--stop` stops a running relay. Changing the port in the packaged scripts stops the old relay first, then saves.
+- `config` (local storage) is sanitised by `sanitizeConfig`. A new key goes into `DEFAULTS`, `sanitizeConfig`, `fillForm`/`collect` in `options.js` and the export; older files without it must still import. `EXPORT_FORMAT` (now 2) rises only for an incompatible change; older formats keep importing. Import is untrusted input; it fills the page and then calls `save()` itself (the background reads only saved settings).
+- Sections 2, 3 and 4 are kept per program: `config.profiles = {voicestudio, simplevoice}` (`PROFILE_KEYS`); the flat fields mirror the program in use, so `background.js` reads only flat fields.
+- Engine specifics (0.3.5): the extension sends no speed, format or endpoint; `speechBody` is `{model, input, voice}` (SimpleVoice OBS gets model `omnivoice`). Old settings and backups with speed/format/`voiceStudioUrl` still import; those values are ignored. VoiceStudio is reached through the relay at `/vs`. `S.realVoices()` drops VoiceStudio's `openai_alias` entries.
+- **Detection (0.3.5):** one read of `GET <relay>/info`; its `kind` (`voicestudio`|`simplevoice`) wins over the select (`adoptKind` in `options.js`). No probing of `/v1/models` or `/vs/health`.
+- Other storage. Local: `sbPairSecret` (never exported, sent only to the relay address), `sbLevels` (clip name -> level; `sbSubsOnly` is the old list, migrated), `sbLimits` (spam limits), `soundbites` (clip names from the relay), `rumbleEmotes`, `emoteList` (loader result, read through `onChanged`), `update`. Session: `stats`, `chatTabs`, `relayGate`, `cooldowns`, `clipState`, `chatterVoices_<engine>`, `lastSpeaker`. Local also: `obsUrls` (the last list of OBS addresses from the relay). There is no Rumble key in the extension (removed in 0.4.0).
 
-## Build and test
+## Relay gate (hard requirement)
 
-```
-go vet ./...
-./build.sh                 # all platforms into dist/
-go build -o relay-test .   # test binary the tests look for in the repo root
-go test -race ./...        # unit tests
-node --test tests/*.test.js   # Node 18+, run from the repo root with the file list (the update tests take about 20 s)
-```
+`relayReady()` reads `GET /info` (open; cached about 15 s, 3 s when blocked) and accepts only `protocol >= RELAY_MIN_PROTOCOL` (4; `RELAY_ALERTS_PROTOCOL` = 5 is needed for the role check and the address calls) and a version at least `RELAY_MIN_VERSIONS[kind]` (voicestudio 0.1.5, simplevoice 1.1.0); then `GET /status?id=` with `Authorization: Bearer <sbPairSecret>` is the secret check. `checkRelayInfo` gives the reasons `down`, `old`, `other`, `nosecret`, `badsecret`; `S.pairingState(...)` maps them for the settings page. Without a paired secret everything is dropped, the badge shows a red "!", and popup and settings say why. A 401 on `/send` resets the gate. The secret is stored only under `sbPairSecret`, never in `config`, never exported, and sent only to the relay address. **The extension never pulls or resets the secret; the relay owns it.**
 
-The tests start the binary `relay-test` in the repo root, or the one named in the `RELAY_BIN` environment variable.
+## Permission levels (who may use a voice or a clip)
 
-## Known gaps
+`LEVELS` in `lib/shared.js`: everyone, subs, supporter (every whale rank; saved `supporter-plus*` read as `supporter`), moderator, admin, owner (ranks 0..5); a higher level includes all below. `chatterReaches()` in `background.js` checks every platform: badges first, then the relay (`relayRole(cfg, platform, user)`, cache key `platform|name`, 30 seconds in the extension, 5 minutes in the relay). Relay side: Rumble and Twitch know owner and subscribers, YouTube and Kick only the owner. First the badges of the message (`S.chatterRank`; API names `admin`, `moderator`, `whale-gray/yellow/blue`, `recurring_subscription` = Sub (`locals_supporter`, a Locals supporter, counts as Sub: fixed in 0.3.5, `badgeLevel` and `rowBadges` in `content/rumble.js` test for it before the supporter words), page titles Sub, Moderator, Supporter, Supporter+, Supporter++), then, if they are not enough, the relay's role check (`relayRole`, see "Rumble trigger and role check"). `refuse(why)` writes `Not read: ...` into `stats.lastError` (red line in the popup).
 
-- The **Windows tray icon, menu ("Open relay folder", the update entries, "Listening address (network)...", "VoiceStudio address...", the balloon messages) and "Change port" window were only compiled
-  and checked for struct sizes by the author's tooling** (the owner tested relay 0.1.1 with extension 0.3.0 on Windows and reported that it works). The Windows gateway lookup (`gateway_windows.go`) and the firewall prompt of Windows Firewall / simplewall depend on a real Windows machine. Test on Windows 10/11 after any change in `tray_windows.go`.
-- macOS and Linux builds are tested with the tests above but there is no tray on those systems by design.
-- There is no automatic update on purpose (see the design rules). People download new releases by hand; the relay only tells them.
+## Soundbites
 
-## Releasing
+- The relay (SimpleVoice OBS) keeps the clips. `refreshSoundbites()` asks `GET <relay>/v1/soundbites` (at most once a minute, again when an unknown `:name:` appears) and stores the names. A message that is only known emotes (`S.soundbiteOnly`) is sent even when read-all is off, as a chat payload with the first command voice; the relay joins text and clips in written order. With VoiceStudio the list is empty.
+- **Spam limits** (`limitClips` in `background.js`, `S.applyClipLimits`): per message, in order, a clip is dropped from the text when the same clip played less than `clip` seconds ago (default 20, everybody together) or a different clip played less than `gap` seconds ago (default 10); 0 turns a limit off. State in `session.clipState`. The tests set both to 0 except the test for the limits.
+- **Remote management** (all are signed with `sbPairSecret`, `Authorization: SV4 ...`): `/v1/soundbites/add|play|rename|delete`, `/v1/voices/upload|draft|draft/state|save|discard`. Upload limit 50 MB (`MAX_UPLOAD_BYTES`); the voice draft is polled and times out after 2 minutes. Buttons are gray until the secret is saved (`data-secret`, `gate()`), and "Add a voice" stays folded until `GET /v1/voices/upload` says the graphics card engine is ready.
+- **Pairing code** (`S.parsePairCode`): `SVOBS1-<base64url JSON {a: address, s: secret}>-<4 check characters>`; the check is CRC-32 over the middle part, 5 bits per character from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`. The relay builds it (`pairCode` in `soundbites_http.go`); a shared test vector sits in both test suites. Encoding only, no encryption. One input accepts a secret or a code; a code sets the relay address, selects SimpleVoice OBS, saves and tests the secret, then loads voices and soundbites. *Forget secret* removes only the secret.
+- **Emote loader** (`parseEmoteGroups` for Rumble's `RumbleChat(...)` page data, `parseYouTubeEmoji` for `ytInitialData`): a plain request to Rumble stream pages gets 403, so *Open in a tab* reads the page inside a real tab. Twitch and Kick give no list without a login, so the emote name is typed. Rumble chat emotes are pictures; `content/rumble.js` learns picture -> name from the emote buttons (`data-js-emote`).
 
-Raise the version in `main.go`, add a short entry to `CHANGELOG.md`, run `./build.sh`, and attach the three zips to a new
-GitHub release with a matching tag. The changelog starts at 0.0.5, the first public version. Versions go 0.0.9, 0.1.0, 0.1.1 ...
+## Rumble trigger and role check (0.4.0)
+
+The **page reader** triggers soundbites and commands. There is **no Rumble API in the extension any more** (removed in 0.4.0 by the owner's order: a key does not belong in a browser). `chatterReaches()` looks at the badges of the message first; if they are not enough it calls `relayRole()`, a signed `POST <relay>/v1/roles/check` `{platform:'rumble', user}` (needs protocol >= 5; cached 30 s per name in `roleCache`), whose answer `{known, subscriber, owner}` becomes a group through `S.roleGroup`. An old relay, `known:false`, a 404 or an error means "not verified": the badges alone decide. The relay (SimpleVoice OBS or the standalone relay) holds the key and **never hands it to the extension**. The same `user|text` is handled once within 3 s (`isDuplicate`). `content/rumble.js` `rowBadges` counts a Locals supporter as Sub; `relearnNow()` (at most once per 2 s) relearns Rumble's emote pictures when an unknown one appears. `onInstalled` removes a `rumbleKey` that an older version saved.
+
+## OBS addresses (0.4.0)
+
+`background.js` `obsUrls({force})` (message `obsurls`) asks `GET /v1/alerts/urls` (signed), adopts once, follows the relay's global ID, and keeps the last answer in `local.obsUrls`; `obsNewId(which)` (message `obsnewid`) posts `/v1/alerts/newid`. The popup shows five buttons (`.urlBtn`: global, Rumble, YouTube, Twitch, Kick) with a green chain (an OBS page is connected, `connected > 0`) or a crossed chain; the settings page section 1 has the same five rows (`.urlLine`) with Copy, New ID (a `confirm()` says the OBS sources must be pasted again) and a Refresh button. With VoiceStudio only the global row works (`S.overlayUrl`); the platform rows are grey and *New ID* stays the old local one (click Save). The settings page has a left menu (`nav.side`, marks the section in view).
+
+## Debug timing (Settings, unnumbered)
+
+Measures where the time goes from the chat line to the first sound; added for the soundbite delay investigation (0.3.2 beta 8 to 10). Remove or hide it before a public release unless the owner decides otherwise.
+- Switch `dbgOn` and the log `dbgLog` (up to 200 entries) are in `chrome.storage.local`. Only messages that start with `!` or hold a `:name:` are measured; dropped ones are logged with the reason. `background.js`: `dbgStart/dbgMark/dbgEnd/dbgSave` around `handleChat`, `postToRelay` adds `payload.dbg = {n, t{key: ms}}` (keys: chat page `cs cw hv`, Rumble API `ra rc rn`, extension `sw ba bh bc bl bq bm bn br bs bd be`). The runtime message `dbgstate` lets Settings explain an empty log.
+- Needs SimpleVoice OBS 1.0.10 or newer for the relay and OBS-page steps (`GET <relay>/dbg?id=`, `POST /dbg/clear?id=`). `S.debugMerge(local, remote, offset)` in `lib/shared.js` merges them; the relay's clock is corrected by the offset measured from the answer time (relay and browser clocks differed by 660 to 680 ms). `S.formatDebugLog` makes the text that Copy log gives. Times are comparable only when OBS and the browser run on one computer.
+- Result so far: an emote alone through the page reader takes about 0.4 to 0.5 s; a voice line with an emote is slow because of the speech engine (see the handover note `NOTE-emote-delay.md`, not in this repository).
+- **(historical, 0.3.5 and the Rumble key, now removed)** With a Rumble key the wait was before the extension: the log's last line ("message created N ms before the answer arrived") showed 6.4 s and 8.7 s on 2 December, while "chat to sound" counts only from the API answer. The owner decided (not built) that the page reader should trigger Rumble messages and the key's poll only refresh the subscriber and owner data (`rumbleCache`) for the levels. Today `chrome.runtime.onMessage` drops page messages of Rumble while `rp.okAt` is less than 4 s old. Catch: the page reader knows an emote picture only after learning its name. Add a Debug timing mark for the moment the chat page first showed the message.
+
+## Capture logic you must not break
+
+Fixed after real bugs; test again after any change in `content/`.
+
+- **History grace:** messages present when the page loads (first ~3 s) are ignored.
+- **De-duplication:** by message id, and by `user|text` within 3 s (also in the background worker).
+- **Kick reuses chat rows**; each row keeps a signature (`elSig`) so a changed row counts as new.
+- **One capture per page:** a newer injected copy takes over from an older one (`data-vs-capture` token).
+- **Order:** messages are handled one after another (`chatQueue`). Parallel handling reordered them once.
+- **YouTube** chat runs only in the `/live_chat` frame. **Status heartbeat:** every 20 s each chat tab reports to `session.chatTabs`; the popup treats entries younger than 45 s as live.
+
+## Updates (manual on purpose)
+
+`checkForUpdate()` asks `api.github.com/repos/eikira/VoiceStudio-SimpleVoice-OBS-Connector/releases/latest` (at start, install, popup or Settings open; at most once per 24 h; switchable by `config.updateCheck`). It never downloads or installs anything. If GitHub stops sending a CORS header, add `https://api.github.com/*` to `host_permissions`. An extension cannot read its own folder or replace its files, so Settings explains the manual steps and opens `chrome://extensions/?id=<id>` ("Source" shows the folder). Replacing the files in the same folder keeps the ID and the settings; another folder is a new extension. We do not handle updating a hand-made copy in any other way (no second zip, no fixed key). The Open relay folder button calls the relay's `POST /open-folder` with the header `X-Relay-Open: 1`; do not weaken that.
+
+## Design rules
+
+- Small and fast: plain JavaScript, no libraries, no build step, no new dependencies, minimal permissions.
+- Network only to the relay address the user set and paired, the chat pages the user opens, and the once-a-day GitHub check. **Never a platform API and never a platform key** (0.4.0).
+- Commands are at most 8 characters (the `!` is added); speed 0.5 to 1.5.
+- GPL-3.0; keep the license, the copyright line (eikira) and the credit to Social Stream Ninja (inspiration only, no code copied).
+- Keep user-facing texts short and plain.
+
+## Adding a chat site
+
+1. Add `content/<site>.js` that finds the chat container and rows and calls `VSCapture.start(...)` (see `kick.js`, `twitch.js`).
+2. Add the site to `manifest.json` (`host_permissions`, `content_scripts`, `all_frames` if the chat is in an iframe), in both manifests.
+3. Nothing in `background.js`: `injectIntoOpenTabs()` reads the content scripts from the manifest.
+4. Test with a real live chat (normal tab and popout): a normal message, a command, a repeated message, a page reload, two tabs.
+5. Update README.md, CHANGELOG.md and the version.
+
+## Testing and releasing
+
+- Unit tests: `node --test tests/*.test.js`. Real behavior must be checked in Chrome (*Load unpacked*, reload after edits).
+- Versions go up in steps of one (0.3.1, 0.3.2 ...). Raise the version in both manifests (no `version_name`; published versions carry no beta; soundbites are not beta either), add a CHANGELOG entry, run `sh package.sh` (output in `dist/`, not committed). Inside the Chrome zip the folder is always `VoiceStudio-SimpleVoice-OBS-Connector`. Attach the zips to a GitHub release with a matching tag. The changelog starts at 0.0.5, the first public version.
+
+## GitHub Actions (added 6 Dec)
+`.github/workflows/build-{linux,macos,windows}.yml` run by hand only (`workflow_dispatch`; never add a push or tag trigger, the owner starts builds himself). They build that system's zips with `sh package.sh` and at the end of every run make or fill a DRAFT release `v<version>` whose text is the CHANGELOG entry of the version (the `awk` step) and attach the zips through the upload API. Written without being able to run them on GitHub: when the owner reports a log, read the failed step first. Tests run in the Linux workflow only.
