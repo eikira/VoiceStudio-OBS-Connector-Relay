@@ -1,0 +1,91 @@
+<!doctype html>
+<!-- Copyright (C) 2026 eikira. SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en" translate="no"><head><meta charset="utf-8"><meta name="google" content="notranslate"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VoiceStudio OBS Connector Relay: Settings</title>
+<style>
+:root{color-scheme:light dark;--b:#8884;--ok:#1a8f3c;--bad:#c62828;--warn:#b26a00}
+body{font:15px/1.5 system-ui,Segoe UI,sans-serif;max-width:720px;margin:24px auto;padding:0 16px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:22px 0 8px}
+.card{border:1px solid var(--b);border-radius:10px;padding:12px 14px;margin:8px 0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}.grow{flex:1;min-width:140px}
+button,input{font:inherit;padding:6px 10px;border-radius:6px;border:1px solid var(--b);background:transparent;color:inherit}
+button{cursor:pointer}button.main{background:#2563eb;color:#fff;border-color:#2563eb}
+.small{font-size:13px;opacity:.8}.warn{color:var(--warn)}.ok{color:var(--ok)}[hidden]{display:none!important}
+.mark{display:inline-block;padding:0 8px;border-radius:99px;font-size:12px;color:#fff;background:var(--bad)}.mark.on{background:var(--ok)}
+</style></head><body>
+<h1>VoiceStudio OBS Connector Relay <span class="small" style="font-weight:400">Version {{VERSION}}</span></h1>
+<div class="small"><a href="/network">Listening address and pairing secret</a> &middot; Free and open source (GPL-3.0).</div>
+
+<h2>Rumble API <span class="mark" id="rmark">no API</span></h2>
+<div class="card">
+<div class="small">Connecting the Rumble Live Stream API is <b>highly recommended</b> for better functionality: the relay can double-check that a chat name really is a subscriber or the channel owner, so nobody can pretend. The extension still reads the badges in the chat page.</div>
+<div class="small" id="racc" style="margin-top:6px"></div>
+<div class="row"><input id="rkey" type="password" class="grow" placeholder="Live Stream API address or key from Rumble" autocomplete="off" spellcheck="false"><button class="main" id="rgo">Connect</button><button id="roff" hidden>Disconnect</button></div>
+<div class="small" id="rmsg"></div>
+<div class="small">On Rumble, open your account and find the Live Stream API page. The key stays in a file only you can read, next to this program. It is never given to the extension, OBS or any web page, and it is only used to ask Rumble who the subscribers are.</div>
+</div>
+
+<h2>Twitch, YouTube and Kick</h2>
+<div class="small">The same extra check for the other platforms: the relay asks the platform's own API whether a chat name is the channel owner or a subscriber. Twitch: owner and subscribers. YouTube: owner only. Kick: owner only (Kick has no list of subscribers). The logins stay in a file only you can read, next to this program, and are never given to the extension, OBS or any web page.</div>
+<div id="plats"></div>
+
+<h2>Backup and restore</h2>
+<div class="card">
+<div class="small">Saves the pairing secret, the Rumble key, the Twitch, YouTube and Kick logins and the few settings in one password-protected zip (AES-256). Keep the password: without it the file cannot be opened.</div>
+<div class="row"><input id="p1" type="password" class="grow" placeholder="Password" autocomplete="new-password"><input id="p2" type="password" class="grow" placeholder="Password again" autocomplete="new-password"></div>
+<div class="small">At least 10 characters with a capital letter, a digit and a special character. Use plain English letters so other zip programs can open it.</div>
+<div class="row"><button class="main" id="bgo">Create backup</button><span class="small" id="bmsg"></span></div>
+<hr style="border:0;border-top:1px solid var(--b)">
+<div class="row"><input type="file" id="rfile" accept=".zip" class="grow"><input id="rpw" type="password" class="grow" placeholder="Password of the backup" autocomplete="off"><button id="rrestore">Restore</button></div>
+<div class="small" id="rrmsg"></div>
+</div>
+<script>
+const $=id=>document.getElementById(id),H={'X-Relay-Open':'1'};
+const bad=p=>{const a=Array.from(p);if(a.length<10)return'The password needs at least 10 characters.';if(!/[A-Z]/.test(p))return'The password needs a capital letter.';if(!/[0-9]/.test(p))return'The password needs a digit.';if(!/[^A-Za-z0-9]/.test(p))return'The password needs a special character, like ! or #.';return''};
+async function load(){try{const j=await(await fetch('/api/rumble',{headers:H,cache:'no-store'})).json();const m=$('rmark');m.textContent=j.connected?'connected':'no API';m.className='mark'+(j.connected?' on':'');$('rgo').textContent=j.connected?'Replace key':'Connect';$('roff').hidden=!j.connected;$('racc').textContent=j.connected?(j.account?'Connected as '+j.account+'.':'Connected.'):'Not connected.'}catch{}}
+$('rgo').onclick=async()=>{const m=$('rmsg');m.className='small';m.textContent='Checking with Rumble...';$('rgo').disabled=true;
+ try{const r=await fetch('/api/rumble',{method:'POST',headers:{...H,'Content-Type':'application/json'},body:JSON.stringify({key:$('rkey').value})}),j=await r.json();
+  if(!j.ok){m.className='small warn';m.textContent=j.error||'It did not work.';return}$('rkey').value='';m.textContent='Connected.';load()}catch{m.className='small warn';m.textContent='It did not work.'}finally{$('rgo').disabled=false}};
+$('roff').onclick=async()=>{if(!confirm('Disconnect Rumble? The saved key is removed.'))return;await fetch('/api/rumble/disconnect',{method:'POST',headers:H});load()};
+$('bgo').onclick=async()=>{const m=$('bmsg'),p=$('p1').value;m.className='small warn';const e=bad(p);if(e){m.textContent=e;return}if(p!==$('p2').value){m.textContent='The two passwords are not the same.';return}
+ m.className='small';m.textContent='Making...';
+ try{const r=await fetch('/api/backup/create',{method:'POST',headers:{...H,'X-Backup-Password':encodeURIComponent(p)}});
+  if(!r.ok){const j=await r.json();m.className='small warn';m.textContent=j.error||'It did not work.';return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download='voicestudio-relay-backup.zip';document.body.append(a);a.click();a.remove();$('p1').value=$('p2').value='';m.textContent='Downloaded. Keep the password.'}
+ catch{m.className='small warn';m.textContent='It did not work.'}};
+$('rrestore').onclick=async()=>{const m=$('rrmsg'),f=$('rfile').files[0];m.className='small';if(!f){m.className='small warn';m.textContent='Choose a backup file first.';return}
+ if(!confirm('Restore this backup? The pairing secret, the keys and logins and the saved settings in it replace the current ones.'))return;
+ try{const r=await fetch('/api/backup/restore',{method:'POST',headers:{...H,'X-Backup-Password':encodeURIComponent($('rpw').value)},body:f}),j=await r.json();
+  if(!j.ok){m.className='small warn';m.textContent=j.error||'It did not work.';return}$('rpw').value='';const x=j.result;
+  m.textContent='Restored: '+(x.restored||[]).join(', ')+'. '+(x.restartNeeded?'Restart the relay for the settings to apply. ':'')+(x.pairAgain?'The pairing secret changed: check the extension is paired with it.':'');load()}
+ catch{m.className='small warn';m.textContent='It did not work.'}};
+const P={twitch:{name:'Twitch',help:'Go to dev.twitch.tv/console, register an application (Client Type: Public), and paste its Client ID. Twitch shows a code: type it on the page it names.',fields:[['clientId','Client ID',0]],go:'Start login'},
+ youtube:{name:'YouTube',help:'In Google Cloud, switch on "YouTube Data API v3", create an OAuth client of the type "TVs and limited-input devices", and paste its Client ID and secret. Google shows a code: type it on the page it names.',fields:[['clientId','Client ID',0],['secret','Client secret',1]],go:'Start login'},
+ kick:{name:'Kick',help:'Create an app on Kick\'s developer page, paste its Client ID and secret, and set its redirect address to http://'+location.host+'/kick/callback. Then use Allow access. This has not been tried with a real Kick account.',fields:[['clientId','Client ID',0],['secret','Client secret',1]],go:'Allow access'}};
+const notes={};
+const typing=()=>$('plats').contains(document.activeElement)&&document.activeElement.tagName==='INPUT';
+async function loadPlats(){if(typing())return;let j;try{j=await(await fetch('/api/platform',{headers:H,cache:'no-store'})).json()}catch{return}
+ const box=$('plats');box.textContent='';
+ for(const id of Object.keys(P)){const p=P[id],s=j.platforms[id]||{},c=document.createElement('div');c.className='card';
+  const t=document.createElement('div');t.className='row';const b=document.createElement('b');b.textContent=p.name;b.className='grow';
+  const m=document.createElement('span');m.className='mark'+(s.connected?' on':'');m.textContent=s.connected?'connected'+(s.account?' as '+s.account:''):'no API';t.append(b,m);c.append(t);
+  const msg=document.createElement('div');msg.className='small';
+  if(s.connected)notes[id]=null;
+  const say=(text,bad)=>{notes[id]=text?{text,bad}:null;msg.className='small'+(bad?' warn':'');msg.textContent=text||''};
+  if(s.problem){msg.className='small warn';msg.textContent=s.problem}else if(notes[id]){msg.className='small'+(notes[id].bad?' warn':'');msg.textContent=notes[id].text}
+  if(s.code){const x=document.createElement('div');x.className='small';x.textContent='Your code: '+s.code+'. Open '+s.url+' and type it. This page notices when you are done.';c.append(x)}
+  if(s.connected){const off=document.createElement('button');off.textContent='Disconnect';off.onclick=async()=>{if(!confirm('Disconnect '+p.name+'? The saved login is removed.'))return;await fetch('/api/platform/disconnect',{method:'POST',headers:{...H,'Content-Type':'application/json'},body:JSON.stringify({platform:id})});loadPlats()};
+   const r=document.createElement('div');r.className='row';r.append(off);c.append(r)}
+  else{const h=document.createElement('div');h.className='small';h.textContent=p.help;c.append(h);
+   const row=document.createElement('div');row.className='row';const vals={};
+   for(const f of p.fields){const i=document.createElement('input');i.className='grow';i.placeholder=f[1];i.autocomplete='off';i.spellcheck=false;if(f[2])i.type='password';if(f[0]==='clientId'&&j.clients[id])i.value=j.clients[id];vals[f[0]]=i;row.append(i)}
+   const go=document.createElement('button');go.className='main';go.textContent=p.go;
+   go.onclick=async()=>{say('Working...');go.disabled=true;
+    try{const r=await fetch('/api/platform/connect',{method:'POST',headers:{...H,'Content-Type':'application/json'},body:JSON.stringify({platform:id,clientId:vals.clientId.value,secret:(vals.secret||{}).value||''})}),x=await r.json();
+     if(!x.ok){say(x.error||'It did not work.',true);return}
+     if(x.open){window.open(x.open,'_blank','noopener');say('Kick\'s page was opened. Allow access there, then come back.')}else say('');loadPlats()}
+    catch{say('It did not work.',true)}finally{go.disabled=false}};
+   row.append(go);c.append(row)}
+  c.append(msg);box.append(c)}}
+load();loadPlats();setInterval(loadPlats,4000);
+</script></body></html>
