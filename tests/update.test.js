@@ -5,6 +5,8 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('http');
 const fs = require('fs');
+const TMP_DIRS = []; // every temporary folder this file makes; removed when the test process ends
+process.on('exit', () => { for (const d of TMP_DIRS) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) { /* a temp folder; the OS cleans it later */ } } });
 const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
@@ -12,6 +14,13 @@ const BIN = process.env.RELAY_BIN || path.join(__dirname, '..', 'relay-test');
 const SKIP = process.platform === 'win32';
 const OPENER = process.platform === 'darwin' ? 'open' : 'xdg-open';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// waits until the fake file manager has written its log (up to 5 s) instead of guessing a delay
+async function logText(file) {
+  for (let i = 0; i < 50 && !fs.existsSync(file); i++) await wait(100);
+  await wait(50);
+  return fs.readFileSync(file, 'utf8');
+}
+const VERSION = (/const version = "([^"]+)"/.exec(fs.readFileSync(path.join(__dirname, '..', 'main.go'), 'utf8')) || [])[1];
 
 function fakeGitHub(tag, status) {
   const hits = [];
@@ -25,6 +34,7 @@ function fakeGitHub(tag, status) {
 
 function sandbox() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-upd-'));
+  TMP_DIRS.push(dir);
   const app = path.join(dir, 'app');
   fs.mkdirSync(app);
   const bin = path.join(app, 'relay');
@@ -77,7 +87,7 @@ test('--check-update: newer, same, older, error, garbage', { skip: SKIP }, async
   const sb = sandbox();
   const cases = [
     ['v9.9.9', 200, 0, /update is available: 9\.9\.9/],
-    ['0.2.0', 200, 0, /newest version \(0\.2\.0\)/],
+    [VERSION, 200, 0, new RegExp('newest version \\(' + VERSION.replace(/\./g, '\\.') + '\\)')],
     ['0.0.1', 200, 0, /newest version/],
     ['v9.9.9', 500, 1, /Could not check for updates/],
     ['latest', 200, 1, /Could not check for updates/]
@@ -92,7 +102,7 @@ test('--check-update: newer, same, older, error, garbage', { skip: SKIP }, async
       // the download page is always the fixed GitHub page, never what the server sent
       assert.match(r.stdout, /https:\/\/github\.com\/eikira\/VoiceStudio-OBS-Connector-Relay\/releases\/latest/);
       assert.doesNotMatch(r.stdout, /evil\.example/);
-      assert.match(g.hits[0].ua, /^VoiceStudio-OBS-Connector-Relay\/0\.2\.0/);
+      assert.match(g.hits[0].ua, new RegExp("^VoiceStudio-OBS-Connector-Relay/" + VERSION.replace(/\./g, "\\.")));
     }
   }
 });
@@ -117,7 +127,7 @@ test('running relay: checks GitHub when on, never when off; /info reports it', {
   try {
     await up(a); await up(b);
     const before = JSON.parse((await req(a.base, 'GET', '/info')).body);
-    assert.strictEqual(before.version, '0.2.0');
+    assert.strictEqual(before.version, VERSION);
     assert.strictEqual(before.updateCheck, true);
     assert.strictEqual(before.updateAvailable, false); // not asked yet
     await wait(9500);
@@ -155,9 +165,9 @@ test('/open-folder: refused without the header, opens the program folder with it
     assert.ok(!fs.existsSync(sb.log));
     const ok = await req(rel.base, 'POST', '/open-folder', { 'X-Relay-Open': '1' });
     assert.strictEqual(ok.status, 200);
-    assert.strictEqual(JSON.parse(ok.body).path, fs.realpathSync(sb.app));
-    await wait(300);
-    assert.strictEqual(fs.readFileSync(sb.log, 'utf8').trim(), fs.realpathSync(sb.app));
+    // macOS: the temporary folder sits behind a symbolic link (/var -> /private/var), so compare real paths
+    assert.strictEqual(fs.realpathSync(JSON.parse(ok.body).path), fs.realpathSync(sb.app));
+    assert.strictEqual(fs.realpathSync((await logText(sb.log)).trim()), fs.realpathSync(sb.app));
   } finally { rel.proc.kill(); }
 });
 
@@ -165,6 +175,5 @@ test('--open-folder opens the program folder', { skip: SKIP }, async () => {
   const sb = sandbox();
   const r = await cli(sb, ['--open-folder']);
   assert.strictEqual(r.status, 0, r.stdout + r.stderr);
-  await wait(300);
-  assert.strictEqual(fs.readFileSync(sb.log, 'utf8').trim(), fs.realpathSync(sb.app));
+  assert.strictEqual(fs.realpathSync((await logText(sb.log)).trim()), fs.realpathSync(sb.app));
 });
