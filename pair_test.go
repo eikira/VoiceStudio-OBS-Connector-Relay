@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -34,7 +35,7 @@ func TestSecretIsMadeKeptAndReplaced(t *testing.T) {
 	if n == a || len(n) != 24 || pairSecret() != n {
 		t.Fatal("a new secret must replace the old one")
 	}
-	if st, err := os.Stat(p); err == nil && st.Mode().Perm()&0o077 != 0 {
+	if st, err := os.Stat(p); err == nil && runtime.GOOS != "windows" && st.Mode().Perm()&0o077 != 0 {
 		t.Errorf("the secret file must be private, mode %v", st.Mode())
 	}
 }

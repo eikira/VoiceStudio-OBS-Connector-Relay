@@ -21,21 +21,21 @@ if want windows; then
 W=dist/win/$NAME; mkdir -p $W
 build windows amd64 $W/$NAME.exe "-H windowsgui"
 build windows 386   $W/$NAME-32bit.exe "-H windowsgui"
-cp packaging/windows/README.txt $W/; cp packaging/windows/Stop-Relay.vbs "$W/Stop Relay.vbs"; cp packaging/settings.txt $W/
+cp windows/README.txt $W/; cp windows/Stop-Relay.vbs "$W/Stop Relay.vbs"; cp common/settings.txt $W/
 fi
 
 if want mac; then
 M=dist/mac/$NAME; mkdir -p $M
 build darwin amd64 $M/$NAME-mac-intel ""
 build darwin arm64 $M/$NAME-mac-apple-silicon ""
-cp packaging/macos/* $M/; cp packaging/settings.txt $M/
+cp macos/* $M/; cp common/settings.txt $M/; chmod +x $M/*.command
 fi
 
 if want linux; then
 L=dist/linux/$NAME; mkdir -p $L
 build linux amd64 $L/$NAME-linux-x64 ""
 build linux arm64 $L/$NAME-linux-arm64 ""
-cp packaging/linux/* $L/; cp packaging/settings.txt $L/
+cp linux/* $L/; cp common/settings.txt $L/; chmod +x $L/*.sh
 fi
 
 for d in dist/win/$NAME dist/mac/$NAME dist/linux/$NAME; do [ -d "$d" ] && cp CHANGELOG.md LICENSE THIRD-PARTY-NOTICES.txt $d/; done

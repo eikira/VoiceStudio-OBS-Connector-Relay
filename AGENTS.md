@@ -31,12 +31,13 @@ Extension --POST /send?id=ID--> Relay --SSE /events?id=ID--> OBS Browser Source 
 
 | Path | Role |
 |---|---|
-| `main.go` | Version, flags (`--port --host --set-port --set-host --yes-not-private --list-addresses --open-network --set-voicestudio --stop --open-folder --check-update --set-updates --restarted --version`), settings file, start and restart logic. |
+| `main.go` | Version, flags (`--port --host --set-port --set-host --yes-not-private --list-addresses --open-network --set-voicestudio --show-secret --new-secret --stop --open-folder --check-update --set-updates --restarted --version`), settings file, start and restart logic. |
 | `network.go`, `network.html` | Listening address: adapter list (`listAdapters`, `classifyIP`, `looksVirtual`), `isLocalClient`, `dialHost`, `resolveHost` (fallback to 127.0.0.1), the page `/network` and `/api/network*`, `/api/voicestudio`. The page has the two prominent notices and the firewall note. |
 | `vs.go` | VoiceStudio pass-through (`handleVS`), the VoiceStudio address (`cleanVoiceStudioURL`), `describeErr`, `vsStatus`. |
 | `probe.go`, `gateway_windows.go`, `gateway_other.go` | The firewall connection attempt after start on a network address (`firewallProbe`) and the gateway lookup. |
 | `proc_windows.go`, `proc_other.go` | `restartSelf` / `restartEnabled` (`RELAY_NO_RESTART=1` switches the restart off for tests). |
-| `server.go` | HTTP server: `/send`, `/events` (SSE hub), `/status`, `/info`, `/open-folder`, `/shutdown`, static overlay files. |
+| `server.go` | HTTP server: `/` (text page), `/send`, `/events` (SSE hub), `/status`, `/info`, `/v1/roles/check`, `/open-folder`, `/shutdown`, static overlay files. |
+| `pair.go`, `pair_test.go` | The pairing secret (`pairing-secret.txt`), the pairing code, `/api/secret`, `/api/secret/new`, `--show-secret`, `--new-secret`. |
 | `platforms.go`, `platforms_test.go` | Twitch (device login, Helix), YouTube (device login, channel title) and Kick (login page, callback `/kick/callback`, this computer only): owner and subscriber lookups for the role check, 5 minute cache (`roleKeep`); logins in `platform-keys.json` (0600), written by `privateFilePaths`, part of the backup. Scopes: Twitch `channel:read:subscriptions`, Kick `user:read`. |
 | `rumble.go`, `rumble_test.go` | Rumble Live Stream API (0.2.0): key file `rumble-key.txt` (0600), `connectRumble`, `rumbleRole` (30 s cache), `rolesCheck` (`POST /v1/roles/check`). The key is never logged, echoed or given to the extension. |
 | `settings.go`, `settings.html` | The small settings page `/settings` (this computer only; changes need `X-Relay-Open: 1`): Rumble key, backup and restore. Tray menu entry `idSet`. |
@@ -47,10 +48,10 @@ Extension --POST /send?id=ID--> Relay --SSE /events?id=ID--> OBS Browser Source 
 | `tray_windows.go` | Windows tray icon, menu (status page, open folder, log, change port, update entries, autostart), "Change port" window, autostart registry key. Raw Win32 calls through `syscall`, no libraries. |
 | `tray_other.go` | macOS and Linux: no tray, runs in the terminal; `openPath` uses `open` / `xdg-open`. |
 | `relay.ico`, `rsrc_windows_*.syso` | Icon and Windows resources. `tools/mkico.py` and `tools/mksyso.py` regenerate them. |
-| `build.sh` | Cross-compiles all targets and makes the zips (`VoiceStudio-OBS-Connector-Relay-<version>-<OS>.zip`). The folder inside each zip is always `VoiceStudio-OBS-Connector-Relay`, without version or OS, so an update can replace it. |
-| `packaging/` | Per-OS files that go into the zips (start/stop/change-port scripts, README.txt). |
-| `*_test.go` | Go unit tests (network, VoiceStudio pass-through, probe, update version comparison). |
-| `tests/relay.test.js`, `tests/update.test.js`, `tests/protocol2.test.js`, `tests/network.test.js` | Tests that start the compiled binary and talk to it over HTTP. The update tests use a fake GitHub server and a fake file manager. |
+| `build.sh` | Cross-compiles all targets and makes the zips (`VoiceStudio-OBS-Connector-Relay-<version>-<OS>.zip`) into `dist/`; `bash build.sh windows\|mac\|linux` builds one. The folder inside each zip is always `VoiceStudio-OBS-Connector-Relay`, without version or OS, so an update can replace it. |
+| `windows/`, `macos/`, `linux/`, `common/` | The per-OS files that go into the zips (start/stop/change-port scripts, `README.txt` of that system); `common/settings.txt` goes into every zip. Each OS has its own folder; keep it that way. |
+| `*_test.go` | Go unit tests (network, VoiceStudio pass-through, probe, update version comparison, pairing, Rumble, platforms, signing, backup zip). `testmain_test.go` points the config folders (`HOME`, `XDG_CONFIG_HOME`, `APPDATA`, `LOCALAPPDATA`) at a temporary folder for the whole test run, so a test can never touch the real pairing secret or Rumble key of the person running it. |
+| `tests/harness.js`, `tests/relay.test.js`, `tests/update.test.js`, `tests/protocol2.test.js`, `tests/network.test.js` | Tests that start the compiled binary and talk to it over HTTP. The harness gives each run its own temporary config folder and removes it afterwards, and reads the expected version from `main.go`. The update tests use a fake GitHub server and a fake file manager. |
 
 ## Design rules (keep these)
 
@@ -60,7 +61,7 @@ Extension --POST /send?id=ID--> Relay --SSE /events?id=ID--> OBS Browser Source 
 - **This computer only by default.** The listening address is `127.0.0.1` until the user chooses a LAN address. `/shutdown`, `/open-folder`, `/network` and `/api/*` only work from this computer (`isLocalClient`: loopback or one of the PC's own addresses) and the changing ones need a custom header. Offer private ranges only; flag VPN-looking adapters; non-private addresses need an explicit confirmation. Never offer `0.0.0.0` on the page.
 - **Firewall probe:** one TCP attempt from the listening address to the gateway (port 80) after start on a network address, never in loopback mode, never to the internet.
 - **Proxy errors** are mapped to the same short codes the overlay expects: `ECONNREFUSED`, `ENOTFOUND`, `ETIMEDOUT`.
-- **GPL-3.0.** Keep the license, the copyright header (eikira), `THIRD-PARTY-NOTICES.txt` (Go's BSD license) and the credit to
+- **GPL-3.0-or-later.** Keep the license, the copyright header (eikira), `THIRD-PARTY-NOTICES.txt` (Go's BSD license) and the credit to
   Social Stream Ninja (inspiration only; no SSN code).
 - **Updates are manual.** The update check only informs (log, tray, `/info`, extension settings). Never download, replace or run files
   from the internet. The download page is the fixed `releasePage` constant, never a URL taken from GitHub's answer.
@@ -82,11 +83,11 @@ Extension --POST /send?id=ID--> Relay --SSE /events?id=ID--> OBS Browser Source 
 go vet ./...
 ./build.sh                 # all platforms into dist/
 go build -o relay-test .   # test binary the tests look for in the repo root
-go test -race ./...        # unit tests
+go test -race ./...        # unit tests (-race needs a C compiler: gcc)
 node --test tests/*.test.js   # Node 18+, run from the repo root with the file list (the update tests take about 20 s)
 ```
 
-The tests start the binary `relay-test` in the repo root, or the one named in the `RELAY_BIN` environment variable.
+The tests start the binary `relay-test` (`relay-test.exe` on Windows) in the repo root, or the one named in the `RELAY_BIN` environment variable. Assertions about Unix file modes are skipped on Windows (`runtime.GOOS`); the full suite is meant to run on Linux or macOS. Test addresses use `192.168.50.x` and `10.0.0.x`, never real ones.
 
 ## Known gaps
 
@@ -98,8 +99,8 @@ The tests start the binary `relay-test` in the repo root, or the one named in th
 
 ## Releasing
 
-Raise the version in `main.go`, add a short entry to `CHANGELOG.md`, run `./build.sh`, and attach the three zips to a new
+Raise the version in `main.go` (the tests read it from there), add a short entry to `CHANGELOG.md`, run the tests, then `./build.sh` (or start a build workflow, below), and attach the three zips to a new
 GitHub release with a matching tag. The changelog starts at 0.0.5, the first public version. Versions go 0.0.9, 0.1.0, 0.1.1 ...
 
-## GitHub Actions (added 6 Dec)
-`.github/workflows/build-{linux,macos,windows}.yml` run by hand only (`workflow_dispatch`; never add a push or tag trigger, the owner starts builds himself). They build that system's zips with `bash build.sh <windows|mac|linux>` and, at the end of every run make or fill a DRAFT release `v<version>` whose text is the CHANGELOG entry of the version (the `awk` step) and attach the zips through the upload API. Written without being able to run them on GitHub: when the owner reports a log, read the failed step first. Tests run in the Linux workflow only.
+## GitHub Actions
+Two workflows, both by hand only (`workflow_dispatch`; never add a push, tag or schedule trigger, and never pre-select a runner, a job or a tick box): `.github/workflows/build-self-hosted.yml` (`runs-on: [self-hosted]`, the default label; the owner's own machines are the runners) and `build-github-hosted.yml` (`ubuntu-latest`). They are generated from one template, so they differ only in the runner and in a tool check of the self-hosted one. One run builds all three zips with `bash build.sh`, uploads them as one artifact and then makes or fills a DRAFT release `v<version>` titled `VoiceStudio OBS Connector Relay <version>` whose text is the CHANGELOG entry of the version (the `awk` step). The draft is looked up by its title and created through the REST API (`POST /releases`, id from the answer); each zip is uploaded to it, a zip of the same name replaced. The tick box `run_tests` is off by default; the tests it runs are `go vet`, `go test -race` and the Node tests. A self-hosted runner needs go, gh, curl, awk, sed, zip (or 7-Zip) and a POSIX shell, and for the tests Node.js. Before 0.2.1 there were three per-OS workflows; they were replaced. When the owner reports a log, read the failed step first.

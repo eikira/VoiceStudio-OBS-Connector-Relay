@@ -12,7 +12,7 @@ import (
 )
 
 func TestCleanVoiceStudioURL(t *testing.T) {
-	good := map[string]string{"http://127.0.0.1:3900": "http://127.0.0.1:3900", " http://10.10.10.16:3900/ ": "http://10.10.10.16:3900", "https://vs.local:3900": "https://vs.local:3900", "http://pc": "http://pc"}
+	good := map[string]string{"http://127.0.0.1:3900": "http://127.0.0.1:3900", " http://192.168.50.16:3900/ ": "http://192.168.50.16:3900", "https://vs.local:3900": "https://vs.local:3900", "http://pc": "http://pc"}
 	for in, want := range good {
 		if got := cleanVoiceStudioURL(in); got != want {
 			t.Errorf("%q: got %q want %q", in, got, want)
@@ -139,9 +139,9 @@ func TestVoiceStudioPassThrough(t *testing.T) {
 
 func TestVoiceStudioSettingPage(t *testing.T) {
 	dir := t.TempDir()
-	os.Setenv("XDG_CONFIG_HOME", dir)
-	os.Setenv("HOME", dir)
-	os.Setenv("APPDATA", dir)
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("HOME", dir)
+	t.Setenv("APPDATA", dir)
 	exe, _ := os.Executable()
 	primary := filepath.Join(filepath.Dir(exe), "settings.txt")
 	if _, err := os.Stat(primary); err == nil {
@@ -165,7 +165,7 @@ func TestVoiceStudioSettingPage(t *testing.T) {
 		resp.Body.Close()
 		return resp.StatusCode
 	}
-	if post(`{"url":"http://10.10.10.16:3900"}`, false) != 403 {
+	if post(`{"url":"http://192.168.50.16:3900"}`, false) != 403 {
 		t.Error("without the header must be refused")
 	}
 	if post(`{"url":"not a url"}`, true) != 400 || post(`nope`, true) != 400 {
@@ -174,10 +174,10 @@ func TestVoiceStudioSettingPage(t *testing.T) {
 	if getVoiceStudio() != old {
 		t.Error("refused input must change nothing")
 	}
-	if post(`{"url":"http://10.10.10.16:3900/"}`, true) != 200 {
+	if post(`{"url":"http://192.168.50.16:3900/"}`, true) != 200 {
 		t.Fatal("a good address must be saved")
 	}
-	if getVoiceStudio() != "http://10.10.10.16:3900" || readSettings()["VOICESTUDIO"] != "http://10.10.10.16:3900" {
+	if getVoiceStudio() != "http://192.168.50.16:3900" || readSettings()["VOICESTUDIO"] != "http://192.168.50.16:3900" {
 		t.Errorf("not saved: %q %q", getVoiceStudio(), readSettings()["VOICESTUDIO"])
 	}
 }

@@ -42,7 +42,7 @@ this relay carries the speech request to OBS, where an invisible Browser Source 
 | **System** | Windows 10 / 11, macOS (Intel or Apple Silicon), or Linux (x64 or ARM64) |
 | **OBS Studio** | with a Browser Source (included in OBS) |
 | **VoiceStudio** | running on the same computer as the relay, or on another one that the relay can reach (default `http://127.0.0.1:3900`; set on the relay, see below) |
-| **Browser extension** | [VoiceStudio+SimpleVoice OBS Connector](https://github.com/eikira/VoiceStudio-SimpleVoice-OBS-Connector) 0.3.5 or newer, 0.4.0 recommended (Chrome, a Chromium-based browser, or Firefox) |
+| **Browser extension** | [VoiceStudio+SimpleVoice OBS Connector](https://github.com/eikira/VoiceStudio-SimpleVoice-OBS-Connector) 0.3.5 or newer, 0.4.2 recommended (Chrome, a Chromium-based browser, or Firefox) |
 
 No Node.js, Go or any other install is needed.
 
@@ -110,7 +110,7 @@ The daily check can be switched off in the tray menu, or with `UPDATECHECK=off` 
 
 ## Build from source
 
-    ./build.sh          # needs Go 1.24+ and zip (or 7-Zip); writes the download zips to ./dist
+    ./build.sh          # needs Go 1.24+ and zip (or 7-Zip); writes the download zips to ./dist (each zip is built from the windows/, macos/ and linux/ folders and common/settings.txt)
     ./build.sh windows  # one system only (also: mac, linux)
     go build .          # just the program for this machine
 
@@ -122,7 +122,7 @@ Tests: `go vet ./... && go test -race ./...` (no extras), and with Node 18+: `go
 
 ### Build on GitHub (Actions)
 
-Under *Actions* in the repository there are three workflows, `Build Relay for Linux`, `... for macOS` and `... for Windows`. **None of them starts by itself** (no push, tag or upload starts anything); open one in the left list, press *Run workflow* and choose. Each builds that system's download from the source in the repository and attaches the zip to the run (*Artifacts*). When the build is done, a **draft** release `v<version>` appears on the *Releases* page (or is filled, if one exists) with the matching entry of `CHANGELOG.md` as its description and the zip attached; nothing is published until you press *Publish release*. Start the three one after another, not at the same moment, when you want all of them in one draft. The tests run in the Linux workflow (tick box). These workflows were written without being able to run them on GitHub; if one fails, the log of the failed step says why.
+Under *Actions* in the repository there are two workflows: `VoiceStudio OBS Connector Relay build (self-hosted runner)` (runs on a machine of your own that you registered as a runner with the default label) and `... (GitHub-hosted runner)`. **Neither starts by itself** (no push, tag or schedule starts anything, and nothing is pre-selected); open one in the left list and press *Run workflow*. One run builds all three downloads (Windows, macOS, Linux) from the source in the repository and attaches them to the run (*Artifacts*). Then a **draft** release `v<version>` appears on the *Releases* page (or is filled, if a draft of that version exists; a zip of the same name is replaced) with the matching entry of `CHANGELOG.md` as its description; nothing is published until you press *Publish release*. The tick box *Run the tests before building* is off until you tick it. If a run fails, the log of the failed step says why.
 
 ## Command line
 
@@ -136,6 +136,8 @@ Under *Actions* in the repository there are three workflows, `Build Relay for Li
     --set-port N    save the port to settings.txt (1024-65535)
     --stop          close a running relay (this computer only)
     --open-folder   open the folder the program runs from
+    --show-secret   print the pairing secret and the pairing code
+    --new-secret    make a new pairing secret and print the pairing code (the extension must get the new one)
     --check-update  ask GitHub whether a newer version exists and print the answer
     --set-updates on|off   switch the daily update check on or off (saved to settings.txt)
     --version
@@ -147,15 +149,17 @@ environment variables (`PORT`, `HOST`, `VOICESTUDIO`) beats the file.
 
 | Route | Use |
 |-------|-----|
+| `GET /` | a short text page: the program's name, version and where the OBS source and the network page are |
 | `GET /overlay.html?id=ID`, `/overlay.js` | the OBS browser source page (embedded in the program) |
 | `GET /events?id=ID` | Server-Sent Events: what the OBS page listens to |
-| `POST /send?id=ID` (signed with the secret: `Authorization: SV4 ...`) | the extension posts a speech request (validated, then sent to every OBS page with that ID). Optional fields (0.0.7): `intro` (a second clip `{text, voice, model, speed}` that is played first), `kind` (`chat` for read-all lines) and `maxQueue` (1-100, waiting chat lines before the oldest are dropped). |
+| `POST /send?id=ID` (signed with the secret: `Authorization: SV4 ...`) | the extension posts a speech request (validated, then sent to every OBS page with that ID). Optional fields (0.0.7): `intro` (a second clip `{text, voice}` that is played first), `kind` (`chat` for read-all lines) and `maxQueue` (1-100, waiting chat lines before the oldest are dropped). |
 | `GET /status?id=ID` (signed) | `{ok, listeners}`; this is also the extension's secret check (wrong secret: 500 ms delay, then 401) |
 | `GET /vs/health`, `/vs/v1/audio/voices`, `/vs/v1/models`; `POST /vs/v1/audio/speech?id=ID` (the voice list, models and health are signed with the secret; the speech call is the OBS page's and needs only the ID) | passed through to VoiceStudio at the address set in the relay (`VOICESTUDIO`). Nothing else under `/vs/` is passed. |
 | `GET /info` (open, no secret) | `{ok, name, kind: "voicestudio", version, protocol, listening, adapter, voicestudio, updateCheck, latest, updateAvailable, downloadUrl}`: the program's name and version, the protocol number (4 since 0.1.5: signed calls; 5 since 0.2.0: the role check; extension 0.3.5 needs 4), where it listens (and the adapter), where it looks for VoiceStudio, and what the update check found |
+| `GET /api/secret`, `POST /api/secret/new` | the pairing secret and pairing code for the `/network` page, and a new secret. This computer only; the POST also needs the header `X-Relay-Open: 1`. |
 | `GET /network`, `GET /api/network`, `POST /api/network/host`, `GET/POST /api/voicestudio` | the page and calls for the listening address and the VoiceStudio address. This computer only (it counts the PC's own addresses too); the POSTs also need the header `X-Relay-Open: 1`. |
 | `POST /v1/roles/check` (signed) | body `{"platform":"rumble|twitch|youtube|kick","user":"name"}`; answer `{ok, known, subscriber, owner}`. `known` is false when that platform is not connected or could not be asked. Rumble and Twitch know the owner and subscribers; YouTube and Kick only the owner. No key or login is ever part of an answer. |
-| `GET /settings`, `GET/POST /api/rumble`, `POST /api/rumble/disconnect`, `GET /api/platform`, `POST /api/platform/connect`, `POST /api/platform/disconnect`, `POST /api/backup/create`, `POST /api/backup/restore` | the settings page (Rumble API key, Twitch, YouTube and Kick logins, backup and restore). This computer only; changes also need the header `X-Relay-Open: 1`. The backup password travels in the header `X-Backup-Password` (percent-encoded). |
+| `GET /settings`, `GET/POST /api/rumble`, `POST /api/rumble/disconnect`, `GET /api/platform`, `POST /api/platform/connect`, `POST /api/platform/disconnect`, `POST /api/backup/create`, `POST /api/backup/restore`, `GET /kick/callback` | the settings page (Rumble API key, Twitch, YouTube and Kick logins, backup and restore). This computer only; changes also need the header `X-Relay-Open: 1`. The backup password travels in the header `X-Backup-Password` (percent-encoded). |
 | `POST /open-folder` | opens the relay's own folder in the file manager. Only from this computer and only with the header `X-Relay-Open: 1`. |
 | `POST /shutdown` | closes the relay. Only from this computer and only with the header `X-Relay-Stop: 1`. |
 
@@ -174,14 +178,17 @@ Donations are optional and do not unlock anything. Every feature stays free for 
 
 ## Privacy
 
-The relay only talks to your own computer (or your network), to your VoiceStudio and, once when it starts on a network address, to the gateway of that network (the firewall connection attempt, see above). The one exception is the
-update check: once a day it asks `api.github.com` which release is the newest (a public page). Nothing about you,
-your settings or your chat is sent. GitHub sees your IP address, like any website you visit. Switch it off with
-`UPDATECHECK=off` in `settings.txt` or in the tray menu.
+The relay talks to your own computer (or your network), to your VoiceStudio and, once when it starts on a network address, to the gateway of that network (the firewall connection attempt, see above). Besides that it makes these outgoing connections, and only these:
+
+- **Update check** (once a day): `api.github.com` is asked which release is the newest (a public page). Switch it off with `UPDATECHECK=off` in `settings.txt` or in the tray menu.
+- **Rumble** (`rumble.com`), only after you pasted your Rumble Live Stream API key: the relay reads your channel's followers, subscribers and the channel name with it.
+- **Twitch** (`id.twitch.tv`, `api.twitch.tv`), **YouTube** (`oauth2.googleapis.com`, `www.googleapis.com`) and **Kick** (`id.kick.com`, `api.kick.com`), only after you connected that platform on the settings page: the relay asks who is a subscriber or the owner.
+
+Nothing about your chat is sent to any of them. Each of these sees your IP address, like any website you visit. Keys and logins stay in the relay (a file only your user can read) and leave it only inside an encrypted backup you make yourself.
 
 ## Free and open source
 
-Free to use, share and modify, under the **GNU General Public License v3.0** (see [LICENSE](LICENSE)).
+Free to use, share and modify, under the **GNU General Public License v3.0 or any later version** (GPL-3.0-or-later, see [LICENSE](LICENSE)).
 This software comes with no warranty. Copyright (C) 2026 eikira.
 
 Inspired by [Social Stream Ninja](https://github.com/steveseguin/social_stream) (also GPL-3.0); no

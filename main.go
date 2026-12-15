@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-const version = "0.2.0"
+const version = "0.2.1"
 
 var logOut io.Writer = os.Stdout
 
@@ -208,7 +208,7 @@ func main() {
 
 	if *showVersion {
 		fmt.Println("VoiceStudio OBS Connector Relay Version " + version)
-		fmt.Println("Free and open source software (GPL-3.0). Inspired by Social Stream Ninja.")
+		fmt.Println("Free and open source software (GPL-3.0-or-later). Inspired by Social Stream Ninja.")
 		return
 	}
 	if *setPort != "" {

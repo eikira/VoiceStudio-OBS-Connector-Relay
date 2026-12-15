@@ -293,7 +293,7 @@ func (r *relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	case req.Method == http.MethodGet && path == "/":
 		cors(w)
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		fmt.Fprintf(w, "VoiceStudio OBS Connector Relay %s is running.\nOBS source: /overlay.html?id=YOURID (copy the full URL from the extension settings)\nListening address (this PC only): /network\n\nFree and open source software (GPL-3.0). Free to use, share and modify. Inspired by Social Stream Ninja.\n", version)
+		fmt.Fprintf(w, "VoiceStudio OBS Connector Relay %s is running.\nOBS source: /overlay.html?id=YOURID (copy the full URL from the extension settings)\nListening address (this PC only): /network\n\nFree and open source software (GPL-3.0-or-later). Free to use, share and modify. Inspired by Social Stream Ninja.\n", version)
 
 	case req.Method == http.MethodGet && path == "/info":
 		latest, avail := r.upd.state()

@@ -1,5 +1,18 @@
 # Changelog (VoiceStudio OBS Connector Relay)
 
+## 0.2.1
+Works with extension 0.4.2 (and 0.3.5 or newer for speech). Small fix release; protocol stays 5.
+
+- **Fixed: a damaged or hand-made backup zip could crash the relay.** A file entry that claimed to be encrypted but came with no password made the zip reader panic; it now answers "password needed".
+- **Fixed: the tests no longer touch your real settings.** Some tests deleted or rewrote the pairing secret and the Rumble key of whoever ran them. All tests now run in a temporary config folder that is removed afterwards.
+- **Fixed: the tests run on Windows too** (checks of Unix file modes are skipped there; test binary name, profile folders and cleanup handled). The tests read the expected version from `main.go`.
+- **Fixed: the shared signing file** (`sign.go`, identical in SimpleVoice OBS's relay) allowed large bodies on the wrong path; the voice upload path is `/v1/voices/draft`. No effect on this relay, which has no such call.
+- **Documentation:** the README now lists every outgoing connection (Rumble, Twitch, YouTube, Kick besides the GitHub update check), the routes `/`, `/api/secret`, `/api/secret/new`, `/kick/callback` and the options `--show-secret` and `--new-secret`; the `speed` field is gone from the `intro` description. The per-system READMEs no longer name a version, name the real Linux program files and list all tray entries.
+- **Licence:** GPL-3.0-or-later everywhere (README, files that named it). The AES zip library keeps its own MIT/BSD notices.
+- **Repository:** the per-system files moved from `packaging/` to `windows/`, `macos/`, `linux/` and `common/`. Three per-system workflows became two: one for a self-hosted runner and one for a GitHub-hosted runner; each builds all three zips and makes a draft release (see README).
+- **Tests use neutral addresses** (`192.168.50.x`, `10.0.0.x`).
+- **Tested:** `gofmt`, `go vet`, `go test -race` and the 38 Node tests on Linux (Ubuntu) and macOS (Apple Silicon); on Windows only compile and `go vet`. **Not verified:** the Windows tray and settings page on a real PC, the Rumble API and the platform logins against live accounts, 7-Zip opening a backup, the new workflows on GitHub (read and parsed only). One run of the Node test `--show-secret: the pairing code carries the port...` failed once on Linux and passed in every repeat; the cause is not established.
+
 ## 0.2.0
 Works with extension 0.4.0 (relay protocol 5). Extension 0.3.5 still works with it for speech (protocol 4 is accepted); only the role check below needs 0.4.0.
 
@@ -7,7 +20,7 @@ Works with extension 0.4.0 (relay protocol 5). Extension 0.3.5 still works with 
 - **New: the same sure role check for Twitch, YouTube and Kick** (settings page: *Connect* per platform). Twitch says owner and subscribers; YouTube and Kick say only whether a name is the channel's own account (neither has a public list of members or subscribers). The logins stay in `platform-keys.json` (only this user can read it) and are never given to the extension. Not tried against live accounts.
 - **New: password-protected backup and restore** (on the same page). One zip with the pairing secret, the Rumble key, the platform logins and the few settings (port, VoiceStudio address, update check; not the listening address, which belongs to one computer). Password: 10 or more characters with a capital letter, a digit and a special character. Everything except a small manifest is encrypted with AES-256 (the WinZip method). A restore checks the whole file first, then writes. This uses a small vendored copy of an AES zip library (`internal/aeszip`; the one exception to "standard library only", see THIRD-PARTY-NOTICES.txt). Building now needs Go 1.24 or newer.
 - **`/info` reports `protocol: 5`.**
-- **Build:** `build.sh` can build one system (`bash build.sh windows|mac|linux`) and uses 7-Zip where there is no `zip`. New in the repository: three GitHub Actions workflows (`.github/workflows/build-linux.yml`, `-macos.yml`, `-windows.yml`), started by hand only; each builds that system's zip from source and can make a draft release with this entry as its text. They were never run on GitHub (only checked for syntax and run command by command here).
+- **Build:** `build.sh` can build one system (`bash build.sh windows|mac|linux`) and uses 7-Zip where there is no `zip`. New in the repository: three GitHub Actions workflows (`.github/workflows/build-linux.yml`, `-macos.yml`, `-windows.yml`), started by hand only; each builds that system's zip from source and end by making (or filling) a draft release with this entry as its text. They were run on GitHub on 8 December and the owner reported all builds green.
 - **Documentation:** the 0.1.5 entry and the README said "Bearer" and "protocol 3". Since 0.1.5 every call of the extension is signed (`Authorization: SV4 ...`, protocol 4); corrected.
 - **Tested:** `go vet` and `gofmt` for Linux, Windows and macOS; `go test -race` (a fake Rumble server, the backup round trip, wrong passwords, damaged files); the Node tests against the built program; the extension's tests against this relay; the backup read with another zip program (Python `pyzipper`). **Not verified:** the Rumble API against a real channel (fake server only); opening the backup in 7-Zip; the new tray entry and the settings page on a real Windows PC; macOS and Linux on real machines; against a real VoiceStudio.
 - Events and alerts of the platforms are not part of this relay (SimpleVoice OBS has them); here the platforms serve the role check only.
@@ -26,7 +39,7 @@ Works with extension 0.3.2 (and 0.3.1, 0.3.0, 0.2.0, 0.1.1 as before). No change
 
 - Internal: the code that hands VoiceStudio's answer on is shared by the voices, models and speech calls.
 - The port notice on the `/network` page, in the command-line hint and in the packaging READMEs no longer mentions the extension's *Detect relay* (removed in extension 0.3.2): the extension reaches the relay at the Relay address you set there.
-- Cleanup: the licence header is in every source file; two outdated comments in the overlay script were corrected.
+- Cleanup: two outdated comments in the overlay script were corrected.
 - **Tested:** `go vet`, `go test`, the Node tests against the built program. **Not verified:** the Windows tray menu and the network page in a real Windows session.
 
 ## 0.1.2

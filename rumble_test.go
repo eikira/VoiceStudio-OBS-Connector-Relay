@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -60,7 +61,7 @@ func TestRumbleKeyAndRoles(t *testing.T) {
 	}
 	p, f := rumbleKeyPaths()
 	for _, path := range []string{p, f} {
-		if st, err := os.Stat(path); err == nil && st.Mode().Perm()&0o077 != 0 {
+		if st, err := os.Stat(path); err == nil && runtime.GOOS != "windows" && st.Mode().Perm()&0o077 != 0 {
 			t.Errorf("key file not private: %v", st.Mode())
 		}
 	}
