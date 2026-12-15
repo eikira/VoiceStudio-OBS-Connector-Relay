@@ -5,3 +5,7 @@
 *.zip
 # tooling
 __pycache__/
+/relay-test
+/relay-test.exe
+.DS_Store
+Thumbs.db
