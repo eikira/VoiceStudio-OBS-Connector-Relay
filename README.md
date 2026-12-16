@@ -29,8 +29,8 @@ this relay carries the speech request to OBS, where an invisible Browser Source 
 - **Mandatory pairing.** The relay makes a secret the first time it starts and shows it (and a pairing code that also holds the address) on its page
   (`/network`, Windows tray menu "Pairing secret..."; `--show-secret`, `--new-secret`). Paste one of them once into the extension, section
   "Pairing with Speechrelay". The extension can never read or reset it. The OBS page needs only its ID.
-- **Rumble API (optional, highly recommended).** On the relay's small settings page (Windows tray menu *Settings: Rumble API, backup...*, or `/settings` on this computer) you paste your Rumble Live Stream API key. The relay then double-checks, for the extension, whether a chat name is a subscriber or the channel's own account. The key stays in the relay (a file only your user can read) and is never given to the extension, OBS or a web page.
-- **Backup and restore.** The same page makes one password-protected zip (AES-256) with the pairing secret, the Rumble key and the few settings, and restores it. Password: 10 or more characters, a capital letter, a digit and a special character. Without the password the file cannot be opened; there is no recovery.
+- **Rumble API (optional, highly recommended).** On the relay's small settings page (Windows tray menu *Settings: Rumble API, backup...*, or `/settings` on this computer) you paste your Rumble Live Stream API key. When the badges in the chat are not enough, the extension then asks the relay whether a chat name is a subscriber or the channel's own account. It only adds rights: a badge in the chat is accepted without asking. The key stays in the relay (a file only your user can read) and is never given to the extension, OBS or a web page.
+- **Backup and restore.** The same page makes one password-protected zip (AES-256) with the pairing secret, the Rumble key, the platform logins and keys, and the few settings, and restores it. Password: 10 or more characters, a capital letter, a digit and a special character. Without the password the file cannot be opened; there is no recovery.
 - **VoiceStudio only.** SimpleVoice OBS has its own relay. Both use port 8787, so one runs at a time; each says so when the other holds the port.
 - One file, nothing to install. Runs silently in the background (Windows: notification-area icon
   with a Stop button).
@@ -42,7 +42,7 @@ this relay carries the speech request to OBS, where an invisible Browser Source 
 | **System** | Windows 10 / 11, macOS (Intel or Apple Silicon), or Linux (x64 or ARM64) |
 | **OBS Studio** | with a Browser Source (included in OBS) |
 | **VoiceStudio** | running on the same computer as the relay, or on another one that the relay can reach (default `http://127.0.0.1:3900`; set on the relay, see below) |
-| **Browser extension** | [VoiceStudio+SimpleVoice OBS Connector](https://github.com/eikira/VoiceStudio-SimpleVoice-OBS-Connector) 0.3.5 or newer, 0.4.2 recommended (Chrome, a Chromium-based browser, or Firefox) |
+| **Browser extension** | [VoiceStudio+SimpleVoice OBS Connector](https://github.com/eikira/VoiceStudio-SimpleVoice-OBS-Connector) 0.3.5 or newer, 0.4.5 recommended (needed for the chat overlay) (Chrome, a Chromium-based browser, or Firefox) |
 
 No Node.js, Go or any other install is needed.
 
@@ -155,16 +155,19 @@ environment variables (`PORT`, `HOST`, `VOICESTUDIO`) beats the file.
 | `POST /send?id=ID` (signed with the secret: `Authorization: SV4 ...`) | the extension posts a speech request (validated, then sent to every OBS page with that ID). Optional fields (0.0.7): `intro` (a second clip `{text, voice}` that is played first), `kind` (`chat` for read-all lines) and `maxQueue` (1-100, waiting chat lines before the oldest are dropped). |
 | `GET /status?id=ID` (signed) | `{ok, listeners}`; this is also the extension's secret check (wrong secret: 500 ms delay, then 401) |
 | `GET /vs/health`, `/vs/v1/audio/voices`, `/vs/v1/models`; `POST /vs/v1/audio/speech?id=ID` (the voice list, models and health are signed with the secret; the speech call is the OBS page's and needs only the ID) | passed through to VoiceStudio at the address set in the relay (`VOICESTUDIO`). Nothing else under `/vs/` is passed. |
-| `GET /info` (open, no secret) | `{ok, name, kind: "voicestudio", version, protocol, listening, adapter, voicestudio, updateCheck, latest, updateAvailable, downloadUrl}`: the program's name and version, the protocol number (4 since 0.1.5: signed calls; 5 since 0.2.0: the role check; extension 0.3.5 needs 4), where it listens (and the adapter), where it looks for VoiceStudio, and what the update check found |
+| `GET /info` (open, no secret) | `{ok, name, kind: "voicestudio", version, protocol, listening, adapter, voicestudio, updateCheck, latest, updateAvailable, downloadUrl}`: the program's name and version, the protocol number (4 since 0.1.5: signed calls; 5 since 0.2.0: the role check; 6: chat overlay; extension 0.3.5 needs 4), where it listens (and the adapter), where it looks for VoiceStudio, and what the update check found |
 | `GET /api/secret`, `POST /api/secret/new` | the pairing secret and pairing code for the `/network` page, and a new secret. This computer only; the POST also needs the header `X-Relay-Open: 1`. |
 | `GET /network`, `GET /api/network`, `POST /api/network/host`, `GET/POST /api/voicestudio` | the page and calls for the listening address and the VoiceStudio address. This computer only (it counts the PC's own addresses too); the POSTs also need the header `X-Relay-Open: 1`. |
 | `POST /v1/roles/check` (signed) | body `{"platform":"rumble|twitch|youtube|kick","user":"name"}`; answer `{ok, known, subscriber, owner}`. `known` is false when that platform is not connected or could not be asked. Rumble and Twitch know the owner and subscribers; YouTube and Kick only the owner. No key or login is ever part of an answer. |
+| `GET /chat/chat.html?id=` | Protocol 6: the chat overlay page (with `chat.css`, `chat.js`, `chatmaker.js`); chat lines arrive through `/send` as `chatline` |
+| `GET /chat/control.html?id=&k=`, `POST /chat/control` (this computer or the relay's own network, with the control key) | Pin, unpin and delete chat messages on every open overlay (OBS dock or browser tab) |
+| `POST /v1/chat/style` (signed) | The look of the chat overlay, up to 32 KB |
 | `GET /settings`, `GET/POST /api/rumble`, `POST /api/rumble/disconnect`, `GET /api/platform`, `POST /api/platform/connect`, `POST /api/platform/disconnect`, `POST /api/backup/create`, `POST /api/backup/restore`, `GET /kick/callback` | the settings page (Rumble API key, Twitch, YouTube and Kick logins, backup and restore). This computer only; changes also need the header `X-Relay-Open: 1`. The backup password travels in the header `X-Backup-Password` (percent-encoded). |
 | `POST /open-folder` | opens the relay's own folder in the file manager. Only from this computer and only with the header `X-Relay-Open: 1`. |
 | `POST /shutdown` | closes the relay. Only from this computer and only with the header `X-Relay-Stop: 1`. |
 
 The ID is the secret: 8-64 characters `[A-Za-z0-9_-]`, generated by the extension. The relay listens on
-`127.0.0.1` by default. To use it from another computer, choose the address of your real home or office network (not a VPN adapter) on the `/network` page (tray menu, `Network Address.command` or `network.sh`). Then anyone on that network who knows an ID can send speech. `HOST=0.0.0.0` (all adapters) still works but is not recommended.
+`127.0.0.1` by default. To use it from another computer, choose the address of your real home or office network (not a VPN adapter) on the `/network` page (tray menu, `Network Address.command` or `network.sh`). Sending anything to your OBS page still needs the pairing secret; without it, anyone on that network can have speech made for themselves (with any ID of the right form), and someone who knows your ID can see what is sent to your OBS page. `HOST=0.0.0.0` (all adapters) still works but is not recommended.
 
 ## Support the project
 
@@ -181,7 +184,7 @@ Donations are optional and do not unlock anything. Every feature stays free for 
 The relay talks to your own computer (or your network), to your VoiceStudio and, once when it starts on a network address, to the gateway of that network (the firewall connection attempt, see above). Besides that it makes these outgoing connections, and only these:
 
 - **Update check** (once a day): `api.github.com` is asked which release is the newest (a public page). Switch it off with `UPDATECHECK=off` in `settings.txt` or in the tray menu.
-- **Rumble** (`rumble.com`), only after you pasted your Rumble Live Stream API key: the relay reads your channel's followers, subscribers and the channel name with it.
+- **Rumble** (`rumble.com`), only after you pasted your Rumble Live Stream API key: the relay reads your channel's name and its recent subscribers with it.
 - **Twitch** (`id.twitch.tv`, `api.twitch.tv`), **YouTube** (`oauth2.googleapis.com`, `www.googleapis.com`) and **Kick** (`id.kick.com`, `api.kick.com`), only after you connected that platform on the settings page: the relay asks who is a subscriber or the owner.
 
 Nothing about your chat is sent to any of them. Each of these sees your IP address, like any website you visit. Keys and logins stay in the relay (a file only your user can read) and leave it only inside an encrypted backup you make yourself.

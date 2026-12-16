@@ -1,5 +1,16 @@
 # Changelog (VoiceStudio OBS Connector Relay)
 
+## 0.2.5
+Adds what the chat overlay of extension 0.4.5 needs. Protocol 6 (was 5). Works with extension 0.3.5 or newer for speech, 0.4.5 for the chat overlay. Numbered 0.2.5 (0.2.1 rounded up).
+
+- **New: chat overlay support.** The extension sends chat lines (`chatline` in `/send`); the relay shows them on the pages under `/chat/` and keeps the look per chat ID (`POST /v1/chat/style`, signed, up to 32 KB, saved in `chat-styles.json`).
+- **New: chat controls.** `/chat/control.html?id=&k=` and `POST /chat/control` pin, unpin and delete messages on every open overlay. They work from this PC and from devices in the relay's own network (never from the internet), and only with the chat ID and its control key, which the extension sets with the look.
+- **New:** `gain` (0.1 to 1.5) for one spoken message, so the OBS page can play it louder than 100 %. The chat inside the global OBS page makes no sound.
+- **Changed:** the network page and the start-up warning now say what others on your network can do without the pairing secret (have audio made for themselves; see what your OBS page gets if they know your ID). Sending to your OBS page needs the secret. The role-check text in the settings page says it only adds rights.
+- **Fixed:** the message "Could not reach VoiceStudio" names a refused connection correctly on Windows in other languages.
+
+**Tested:** the Go tests (including the chat controls and their network and key checks), vet and gofmt clean, on Linux; a real relay on Windows with the chat page and the controls in a browser. **Not verified:** OBS's own browser, a live stream, the chat controls from a second PC.
+
 ## 0.2.1
 Works with extension 0.4.2 (and 0.3.5 or newer for speech). Small fix release; protocol stays 5.
 
@@ -16,7 +27,7 @@ Works with extension 0.4.2 (and 0.3.5 or newer for speech). Small fix release; p
 ## 0.2.0
 Works with extension 0.4.0 (relay protocol 5). Extension 0.3.5 still works with it for speech (protocol 4 is accepted); only the role check below needs 0.4.0.
 
-- **New: Rumble API for a sure role check.** A small settings page (this computer only: Windows tray menu *Settings: Rumble API, backup...*, or `http://127.0.0.1:8787/settings`) takes your Rumble Live Stream API key. With it the relay can say whether a chat name really is a subscriber or the channel's own account (`POST /v1/roles/check`, signed; the answer is 30 seconds old at most). The extension still reads the badges in the chat page; this is the extra security against someone pretending. **The key never leaves the relay**: it is not given to the extension, to a web page or to OBS, and not written to the log. It is stored in `rumble-key.txt` (only this user can read it) and goes only to rumble.com.
+- **New: Rumble API for a role check.** A small settings page (this computer only: Windows tray menu *Settings: Rumble API, backup...*, or `http://127.0.0.1:8787/settings`) takes your Rumble Live Stream API key. With it the relay can say whether a chat name is a subscriber or the channel's own account (`POST /v1/roles/check`, signed; the answer is 30 seconds old at most). The extension still reads the badges in the chat page; it is asked when those badges are not enough and only adds rights. **The key never leaves the relay**: it is not given to the extension, to a web page or to OBS, and not written to the log. It is stored in `rumble-key.txt` (only this user can read it) and goes only to rumble.com.
 - **New: the same sure role check for Twitch, YouTube and Kick** (settings page: *Connect* per platform). Twitch says owner and subscribers; YouTube and Kick say only whether a name is the channel's own account (neither has a public list of members or subscribers). The logins stay in `platform-keys.json` (only this user can read it) and are never given to the extension. Not tried against live accounts.
 - **New: password-protected backup and restore** (on the same page). One zip with the pairing secret, the Rumble key, the platform logins and the few settings (port, VoiceStudio address, update check; not the listening address, which belongs to one computer). Password: 10 or more characters with a capital letter, a digit and a special character. Everything except a small manifest is encrypted with AES-256 (the WinZip method). A restore checks the whole file first, then writes. This uses a small vendored copy of an AES zip library (`internal/aeszip`; the one exception to "standard library only", see THIRD-PARTY-NOTICES.txt). Building now needs Go 1.24 or newer.
 - **`/info` reports `protocol: 5`.**

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -156,6 +157,8 @@ type payload struct {
 	Intro    *intro `json:"intro,omitempty"`
 	Kind     string `json:"kind,omitempty"`
 	MaxQueue int    `json:"maxQueue,omitempty"`
+	// Gain makes one message louder or quieter on the OBS page (the donation voice), 0.1 to 1.5.
+	Gain float64 `json:"gain,omitempty"`
 }
 
 type intro struct {
@@ -167,7 +170,7 @@ type intro struct {
 // protocolVersion tells the extension which features this relay understands. Protocol 4: every call of the
 // extension is signed with the pairing secret (see sign.go), /info names the program (kind) and its version, and no
 // speed or format is sent. Protocol 5 adds the signed role check (POST /v1/roles/check, see rumble.go); the other calls are unchanged.
-const protocolVersion = 5
+const protocolVersion = 6
 
 // relayKind is the fixed program type this relay serves; the extension reads it from /info.
 const relayKind = "voicestudio"
@@ -215,6 +218,9 @@ func validate(p map[string]interface{}) *payload {
 		}
 		out.Intro = in
 	}
+	if g, ok := p["gain"].(float64); ok && g > 0 && g != 1 {
+		out.Gain = math.Max(0.1, math.Min(1.5, g))
+	}
 	if k, ok := p["kind"].(string); ok && k == "chat" {
 		out.Kind = "chat"
 		if mq, ok := p["maxQueue"].(float64); ok && mq >= 1 && mq <= 100 {
@@ -243,11 +249,13 @@ type relay struct {
 	once sync.Once
 	http *http.Client
 	upd  *updater
+	chat *chatStyles // the look of each chat address (chat.go)
 }
 
 func newRelay() *relay {
 	return &relay{
 		hub:  newHub(),
+		chat: newChatStyles(""),
 		upd:  newUpdater(),
 		quit: make(chan struct{}),
 		// No system proxy: VoiceStudio is on this PC or in the same network.
@@ -274,6 +282,9 @@ func (r *relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	if r.handleVS(w, req, path, id) {
+		return
+	}
+	if r.chatPublic(w, req, path) {
 		return
 	}
 
@@ -322,6 +333,11 @@ func (r *relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 		writeJSON(w, 200, map[string]interface{}{"ok": true, "listeners": r.hub.count(id)})
+
+	case req.Method == http.MethodPost && path == "/v1/chat/style":
+		if r.paired(w, req) {
+			r.chatStyleCall(w, req)
+		}
 
 	case req.Method == http.MethodPost && path == "/v1/roles/check":
 		if r.paired(w, req) {
@@ -401,6 +417,10 @@ func (r *relay) send(w http.ResponseWriter, req *http.Request, id string) {
 	var parsed map[string]interface{}
 	if json.Unmarshal(body, &parsed) != nil {
 		fail(w, 400, "invalid json")
+		return
+	}
+	if isChatLine(parsed) { // a chat line for the chat pages: no voice, never spoken (chat.go)
+		r.sendChatLine(w, parsed, id)
 		return
 	}
 	p := validate(parsed)

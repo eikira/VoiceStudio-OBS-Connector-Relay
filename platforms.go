@@ -3,10 +3,10 @@
 
 package main
 
-// The Twitch, YouTube and Kick APIs, used for ONE thing in this relay, like the Rumble API (rumble.go): to double-check
-// that a chat name really is a subscriber or the channel owner. The extension still reads the badges in the chat page;
-// this is the extra security against someone pretending. The logins stay in a private file (platform-keys.json) and are
-// never given to the extension, to a web page or to OBS, and never written to the log.
+// The Twitch, YouTube and Kick APIs, used for ONE thing in this relay, like the Rumble API (rumble.go): to say whether
+// a chat name is a subscriber or the channel owner. The extension reads the badges in the chat page first and asks only
+// when they are not enough, so an answer can only add rights. The logins stay in a private file (platform-keys.json) and
+// are never given to the extension, to a web page or to OBS, and never written to the log.
 //
 // What each platform can say:
 //   Twitch   owner (the account that logged in) and subscribers (Helix, scope channel:read:subscriptions).

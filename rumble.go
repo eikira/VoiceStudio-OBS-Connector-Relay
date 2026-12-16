@@ -3,10 +3,10 @@
 
 package main
 
-// The Rumble Live Stream API, used for ONE thing in this relay: to double-check that a chat name really is a
-// subscriber or the channel owner (the extension still reads the badges in the chat page; this is the extra
-// security against someone pretending). The key stays in a private file next to the program (or in the user's
-// config folder). It is never given to the extension, to a web page or to OBS, and never written to the log.
+// The Rumble Live Stream API, used for ONE thing in this relay: to say whether a chat name is a subscriber or the
+// channel owner (the extension reads the badges in the chat page first and asks only when they are not enough, so an
+// answer can only add rights). The key stays in a private file next to the program (or in the user's config folder).
+// It is never given to the extension, to a web page or to OBS, and never written to the log.
 
 import (
 	"context"

@@ -58,7 +58,7 @@ test('the secret is made on the first start and is the same after a restart', as
   assert.ok(out.out.includes(first));
 });
 
-test('port busy: the message names the SimpleVoice OBS relay, this relay, or another program', async () => {
+test('port busy: the message names the SimpleVoice OBS relay, this relay, or another program', { skip: process.platform === 'win32' ? 'Windows shows this in a message box' : false }, async () => {
   const sv = await fake((req, res) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ ok: true, kind: 'simplevoice', name: 'SimpleVoice OBS Relay' })); });
   const other = await fake((req, res) => { res.end('hello'); });
   const R = await startRelay();

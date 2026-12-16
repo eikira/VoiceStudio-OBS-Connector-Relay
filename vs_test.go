@@ -126,7 +126,7 @@ func TestVoiceStudioPassThrough(t *testing.T) {
 		t.Error("the OBS page and the extension need CORS")
 	}
 	// the relay's /info says where it looks and what it is; it needs no secret
-	if _, body := getWith("/info", ""); !strings.Contains(body, fake.URL) || !strings.Contains(body, `"kind":"voicestudio"`) || !strings.Contains(body, `"protocol":5`) {
+	if _, body := getWith("/info", ""); !strings.Contains(body, fake.URL) || !strings.Contains(body, `"kind":"voicestudio"`) || !strings.Contains(body, `"protocol":6`) {
 		t.Errorf("/info: %s", body)
 	}
 	// VoiceStudio not there: a clear message

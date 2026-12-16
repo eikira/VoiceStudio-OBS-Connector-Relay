@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-const version = "0.2.1"
+const version = "0.2.5"
 
 var logOut io.Writer = os.Stdout
 
@@ -330,6 +330,7 @@ func main() {
 		logf("%s", hostFallbackNote)
 	}
 	r := newRelay()
+	r.chat = newChatStyles(chatStylePath())
 	var ln net.Listener
 	var err error
 	for try := 0; try < 40; try++ { // after a port change the old copy needs a moment to let go
@@ -362,7 +363,7 @@ func main() {
 	go r.updateLoop()
 	logf("VoiceStudio OBS Connector Relay Version %s running on http://%s:%s", version, cfg.host, cfg.port)
 	if !isLocalOnly(cfg.host) {
-		logf("WARNING: listening beyond this PC (%s). Anyone on that network who knows your ID can send speech. Use only a network you trust.", cfg.host)
+		logf("WARNING: listening beyond this PC (%s). Others on that network can have audio made without the secret, and see what your OBS page gets if they know your ID. Use only a network you trust.", cfg.host)
 	}
 
 	runUI(r, cfg) // blocks until the relay should close

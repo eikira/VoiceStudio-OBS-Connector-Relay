@@ -72,6 +72,14 @@ Extension --POST /send?id=ID--> Relay --SSE /events?id=ID--> OBS Browser Source 
 - `/send` payload extras (0.0.7): `intro`, `kind` (only `chat`), `maxQueue` (1-100, only for chat). `validate()` rejects a malformed `intro` with 400. The overlay requests both clips in parallel, waits for both, plays intro then message; chat-kind items beyond `maxQueue` drop the oldest waiting chat item.
 - Keep the HTTP interface compatible: the extension and overlay depend on `/send`, `/events`, `/status`, `/vs/*` and `/info` (which the extension reads: `name`, `listening`, `adapter` and `voicestudio` too; the extension decides from `voicestudio` whether this relay can pass VoiceStudio through).
 
+## Chat lines (protocol 6)
+
+The chat page draws every line with left, center and right sections (`rows` in the chat style, `a,b|c|d`).
+
+The chat page draws donations like other messages (only box colour, opacity, glow); the extension cuts lines to its length limit before sending, so the relay needs no change for that.
+
+Extension: `lib/chatmaker.js` (settings, presets, own presets, donations, random lines, the packed line), `chat/` (the overlay page), `chatmaker-ui.js`. Content scripts add `don` (donation), `lid` (line id) and report removed rows (`chatdel`). The orders `{v:1,x:[ids]}`, `{v:1,xa:1}`, `{v:1,pin:id}` and `{v:1,unpin:id}` travel as chat lines; `POST /chat/control {act,lid,id,k}` (`chat.go`; this computer or a private address inside one of the PC's own networks, with the chat ID's control key kept in `chat-styles.json`) sends them to every room for the page `chat/control.html`. Relays: `chat.go` (identical in both), `chat_glue.go`, `chatpage/` (copies of `extension/chat/*` and `extension/lib/chatmaker.js`; copy them again after any change: `sh tools/sync-chat.sh <relay folder>` in the extension repository), `chat_test.go`, the message kind `chatline`, `/v1/chat/style`, `chat-styles.json`, the event `chatstyle`, the field `gain`.
+
 ## Settings
 
 `PORT`, `HOST` and `VOICESTUDIO` are saved in `settings.txt` next to the executable, or in the user config folder if that is not writable.

@@ -11,12 +11,14 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -53,6 +55,11 @@ func describeErr(err error) string {
 	why := err.Error()
 	if ne, ok := err.(*url.Error); ok {
 		why = ne.Err.Error()
+	}
+	// by number first: the text of a system error is in the language of the system (10061 is "refused" on Windows)
+	var errno syscall.Errno
+	if errors.As(err, &errno) && (errno == syscall.ECONNREFUSED || errno == 10061) {
+		return "ECONNREFUSED"
 	}
 	low := strings.ToLower(why)
 	switch {

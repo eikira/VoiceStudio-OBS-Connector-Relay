@@ -18,7 +18,7 @@ button{cursor:pointer}button.main{background:#2563eb;color:#fff;border-color:#25
 
 <h2>Rumble API <span class="mark" id="rmark">no API</span></h2>
 <div class="card">
-<div class="small">Connecting the Rumble Live Stream API is <b>highly recommended</b> for better functionality: the relay can double-check that a chat name really is a subscriber or the channel owner, so nobody can pretend. The extension still reads the badges in the chat page.</div>
+<div class="small">Connecting the Rumble Live Stream API is <b>highly recommended</b> for better functionality: when the badges in the chat are not enough, the relay can tell the extension whether a chat name is a subscriber or the channel owner. It only adds rights: a badge in the chat is accepted without asking.</div>
 <div class="small" id="racc" style="margin-top:6px"></div>
 <div class="row"><input id="rkey" type="password" class="grow" placeholder="Live Stream API address or key from Rumble" autocomplete="off" spellcheck="false"><button class="main" id="rgo">Connect</button><button id="roff" hidden>Disconnect</button></div>
 <div class="small" id="rmsg"></div>
@@ -26,7 +26,7 @@ button{cursor:pointer}button.main{background:#2563eb;color:#fff;border-color:#25
 </div>
 
 <h2>Twitch, YouTube and Kick</h2>
-<div class="small">The same extra check for the other platforms: the relay asks the platform's own API whether a chat name is the channel owner or a subscriber. Twitch: owner and subscribers. YouTube: owner only. Kick: owner only (Kick has no list of subscribers). The logins stay in a file only you can read, next to this program, and are never given to the extension, OBS or any web page.</div>
+<div class="small">The same for the other platforms: the relay asks the platform's own API whether a chat name is the channel owner or a subscriber. Twitch: owner and subscribers. YouTube: owner only. Kick: owner only (Kick has no list of subscribers). The logins stay in a file only you can read, next to this program, and are never given to the extension, OBS or any web page.</div>
 <div id="plats"></div>
 
 <h2>Backup and restore</h2>
