@@ -151,7 +151,8 @@ environment variables (`PORT`, `HOST`, `VOICESTUDIO`) beats the file.
 |-------|-----|
 | `GET /` | a short text page: the program's name, version and where the OBS source and the network page are |
 | `GET /overlay.html?id=ID`, `/overlay.js` | the OBS browser source page (embedded in the program) |
-| `GET /events?id=ID` | Server-Sent Events: what the OBS page listens to |
+| `GET /poll?id=ID&k=KEY` | what the OBS pages ask ten times a second: the events for that ID since the last call (they do not stay connected, so any number of Browser Sources works) |
+| `GET /events?id=ID` | the same events as Server-Sent Events, for other programs and tests; no page uses it, because an open connection counts against the six a browser allows to one address |
 | `POST /send?id=ID` (signed with the secret: `Authorization: SV4 ...`) | the extension posts a speech request (validated, then sent to every OBS page with that ID). Optional fields (0.0.7): `intro` (a second clip `{text, voice}` that is played first), `kind` (`chat` for read-all lines) and `maxQueue` (1-100, waiting chat lines before the oldest are dropped). |
 | `GET /status?id=ID` (signed) | `{ok, listeners}`; this is also the extension's secret check (wrong secret: 500 ms delay, then 401) |
 | `GET /vs/health`, `/vs/v1/audio/voices`, `/vs/v1/models`; `POST /vs/v1/audio/speech?id=ID` (the voice list, models and health are signed with the secret; the speech call is the OBS page's and needs only the ID) | passed through to VoiceStudio at the address set in the relay (`VOICESTUDIO`). Nothing else under `/vs/` is passed. |
@@ -161,6 +162,10 @@ environment variables (`PORT`, `HOST`, `VOICESTUDIO`) beats the file.
 | `POST /v1/roles/check` (signed) | body `{"platform":"rumble|twitch|youtube|kick","user":"name"}`; answer `{ok, known, subscriber, owner}`. `known` is false when that platform is not connected or could not be asked. Rumble and Twitch know the owner and subscribers; YouTube and Kick only the owner. No key or login is ever part of an answer. |
 | `GET /chat/chat.html?id=` | Protocol 6: the chat overlay page (with `chat.css`, `chat.js`, `chatmaker.js`); chat lines arrive through `/send` as `chatline` |
 | `GET /chat/control.html?id=&k=`, `POST /chat/control` (this computer or the relay's own network, with the control key) | Pin, unpin and delete chat messages on every open overlay (OBS dock or browser tab) |
+| `GET /emoji/emoji.html?id=`, `/emoji/look?id=` | The emoji overlay page and its look |
+| `POST /v1/emoji/add`, `look`, `do` (signed) | Emojis seen in chat, the look, test and clear |
+| `GET /credits/credits.html?id=`, `/credits/data?id=` | The credits roll page and its list |
+| `POST /v1/credits/add`, `look`, `reset`, `roll` (signed) | The credits list, fed by the extension |
 | `POST /v1/chat/style` (signed) | The look of the chat overlay, up to 32 KB |
 | `GET /settings`, `GET/POST /api/rumble`, `POST /api/rumble/disconnect`, `GET /api/platform`, `POST /api/platform/connect`, `POST /api/platform/disconnect`, `POST /api/backup/create`, `POST /api/backup/restore`, `GET /kick/callback` | the settings page (Rumble API key, Twitch, YouTube and Kick logins, backup and restore). This computer only; changes also need the header `X-Relay-Open: 1`. The backup password travels in the header `X-Backup-Password` (percent-encoded). |
 | `POST /open-folder` | opens the relay's own folder in the file manager. Only from this computer and only with the header `X-Relay-Open: 1`. |

@@ -3,19 +3,33 @@
 <html lang="en" translate="no"><head><meta charset="utf-8"><meta name="google" content="notranslate"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>VoiceStudio OBS Connector Relay: Settings</title>
 <style>
-:root{color-scheme:light dark;--b:#8884;--ok:#1a8f3c;--bad:#c62828;--warn:#b26a00}
-body{font:15px/1.5 system-ui,Segoe UI,sans-serif;max-width:720px;margin:24px auto;padding:0 16px}
-h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:22px 0 8px}
-.card{border:1px solid var(--b);border-radius:10px;padding:12px 14px;margin:8px 0}
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}.grow{flex:1;min-width:140px}
-button,input{font:inherit;padding:6px 10px;border-radius:6px;border:1px solid var(--b);background:transparent;color:inherit}
-button{cursor:pointer}button.main{background:#2563eb;color:#fff;border-color:#2563eb}
-.small{font-size:13px;opacity:.8}.warn{color:var(--warn)}.ok{color:var(--ok)}[hidden]{display:none!important}
-.mark{display:inline-block;padding:0 8px;border-radius:99px;font-size:12px;color:#fff;background:var(--bad)}.mark.on{background:var(--ok)}
-</style></head><body>
+:root{--bg:#0f1216;--card:#1a2027;--bd:#2b333d;--t:#e9edf2;--m:#a3adba;--ac:#5cb3ff;--ink:#08121c;--ok:#4ade80;--warn:#ffb454;--bad:#ff7b7b;color-scheme:dark}
+:root[data-theme="light"]{--bg:#f3f5f8;--card:#fff;--bd:#d6dce4;--t:#18202a;--m:#586373;--ac:#2f80e0;--ink:#fff;--ok:#1a8f3c;--warn:#a85f00;--bad:#c62828;color-scheme:light}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0 auto;max-width:1200px;padding:28px;background:var(--bg);color:var(--t);font:15px/1.5 Inter,system-ui,"Segoe UI",Roboto,sans-serif}
+a{color:var(--ac)}h1{font-size:28px;margin:0 0 6px}h2{font-size:17px;margin:20px 0 8px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:0 28px;align-items:start}.cols>div{min-width:0}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px 20px;margin:8px 0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}.grow{flex:1;min-width:140px}
+button,input{font:inherit;min-height:40px;padding:6px 14px;border-radius:10px;border:1px solid var(--bd);background:transparent;color:inherit}
+input[type=checkbox],input[type=radio]{min-height:0;accent-color:var(--ac)}input[type=text],input[type=password]{background:var(--bg)}
+button{cursor:pointer;font-weight:500}button:disabled{opacity:.45;cursor:default}
+button.main{background:var(--ac);color:var(--ink);border-color:var(--ac);font-weight:600}
+code{background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:1px 6px;overflow-wrap:anywhere}
+.small,.note,.name{font-size:13px;color:var(--m)}.ok,.msg{color:var(--ok)}.msg{margin:10px 0}.err{color:var(--bad)}
+.mark{display:inline-block;padding:0 8px;border-radius:99px;font-size:12px;color:#fff;background:#c0392b}.mark.on{background:#1f9d4c}
+.warn{color:var(--warn)}
+.alert{border:2px solid var(--bad);background:#c6282826;border-radius:14px;padding:10px 16px;margin:10px 0;font-weight:600}
+.opt{display:block;background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px 12px;margin:8px 0;cursor:pointer}
+.opt.sel{border-color:var(--ac)}.opt input{margin-right:10px}
+.tag{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:10px;font-size:12px;color:#fff;background:#1f9d4c}.tag.vpn,.tag.pub{background:#c0392b}
+button.small{min-height:28px;padding:2px 10px;font-size:12px;margin-left:8px;color:inherit}
+</style>
+<script>try{var th=localStorage.getItem('sv-theme');if(th==='light'||th==='dark')document.documentElement.dataset.theme=th}catch(e){}</script></head><body>
 <h1>VoiceStudio OBS Connector Relay <span class="small" style="font-weight:400">Version {{VERSION}}</span></h1>
 <div class="small"><a href="/network">Listening address and pairing secret</a> &middot; Free and open source (GPL-3.0-or-later).</div>
 
+<div class="cols"><div>
 <h2>Rumble API <span class="mark" id="rmark">no API</span></h2>
 <div class="card">
 <div class="small">Connecting the Rumble Live Stream API is <b>highly recommended</b> for better functionality: when the badges in the chat are not enough, the relay can tell the extension whether a chat name is a subscriber or the channel owner. It only adds rights: a badge in the chat is accepted without asking.</div>
@@ -25,17 +39,19 @@ button{cursor:pointer}button.main{background:#2563eb;color:#fff;border-color:#25
 <div class="small">On Rumble, open your account and find the Live Stream API page. The key stays in a file only you can read, next to this program. It is never given to the extension, OBS or any web page, and it is only used to ask Rumble who the subscribers are.</div>
 </div>
 
+</div><div>
 <h2>Twitch, YouTube and Kick</h2>
 <div class="small">The same for the other platforms: the relay asks the platform's own API whether a chat name is the channel owner or a subscriber. Twitch: owner and subscribers. YouTube: owner only. Kick: owner only (Kick has no list of subscribers). The logins stay in a file only you can read, next to this program, and are never given to the extension, OBS or any web page.</div>
 <div id="plats"></div>
 
+</div></div>
 <h2>Backup and restore</h2>
 <div class="card">
 <div class="small">Saves the pairing secret, the Rumble key, the Twitch, YouTube and Kick logins and the few settings in one password-protected zip (AES-256). Keep the password: without it the file cannot be opened.</div>
 <div class="row"><input id="p1" type="password" class="grow" placeholder="Password" autocomplete="new-password"><input id="p2" type="password" class="grow" placeholder="Password again" autocomplete="new-password"></div>
 <div class="small">At least 10 characters with a capital letter, a digit and a special character. Use plain English letters so other zip programs can open it.</div>
 <div class="row"><button class="main" id="bgo">Create backup</button><span class="small" id="bmsg"></span></div>
-<hr style="border:0;border-top:1px solid var(--b)">
+<hr style="border:0;border-top:1px solid var(--bd)">
 <div class="row"><input type="file" id="rfile" accept=".zip" class="grow"><input id="rpw" type="password" class="grow" placeholder="Password of the backup" autocomplete="off"><button id="rrestore">Restore</button></div>
 <div class="small" id="rrmsg"></div>
 </div>

@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf16"
@@ -34,8 +35,9 @@ const maxBody = 16 * 1024
 type client struct{ ch chan string }
 
 type hub struct {
-	mu    sync.Mutex
-	rooms map[string]map[*client]struct{}
+	mu      sync.Mutex
+	rooms   map[string]map[*client]struct{}
+	pollers map[string]*poller // pages that ask instead of staying connected (poll.go)
 }
 
 func newHub() *hub { return &hub{rooms: map[string]map[*client]struct{}{}} }
@@ -244,12 +246,14 @@ func readBody(r *http.Request) ([]byte, error) {
 // ---- server ------------------------------------------------------------------------
 
 type relay struct {
-	hub  *hub
-	quit chan struct{}
-	once sync.Once
-	http *http.Client
-	upd  *updater
-	chat *chatStyles // the look of each chat address (chat.go)
+	hub     *hub
+	quit    chan struct{}
+	once    sync.Once
+	http    *http.Client
+	upd     *updater
+	chat    *chatStyles // the look of each chat address (chat.go)
+	credits *credits    // who took part, for the credits roll (credits.go)
+	emoji   *emojiStore // the look of the emoji overlay (emoji.go)
 }
 
 func newRelay() *relay {
@@ -285,6 +289,12 @@ func (r *relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	if r.chatPublic(w, req, path) {
+		return
+	}
+	if r.creditsPublic(w, req, path) {
+		return
+	}
+	if r.emojiPublic(w, req, path) {
 		return
 	}
 
@@ -333,6 +343,16 @@ func (r *relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 		writeJSON(w, 200, map[string]interface{}{"ok": true, "listeners": r.hub.count(id)})
+
+	case req.Method == http.MethodPost && strings.HasPrefix(path, "/v1/emoji/"):
+		if r.paired(w, req) {
+			r.emojiCall(w, req)
+		}
+
+	case req.Method == http.MethodPost && strings.HasPrefix(path, "/v1/credits/"):
+		if r.paired(w, req) {
+			r.creditsCall(w, req)
+		}
 
 	case req.Method == http.MethodPost && path == "/v1/chat/style":
 		if r.paired(w, req) {

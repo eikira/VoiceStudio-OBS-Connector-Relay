@@ -36,7 +36,6 @@
   var blocked = false;
   var played = 0;
   var errors = 0;
-  var es = null;
 
   function num(value, min, max, fallback) {
     var n = parseFloat(value);
@@ -237,27 +236,22 @@
       document.body.classList.add('debug');
       return;
     }
-    if (es) es.close();
-    es = new EventSource(relay + '/events?id=' + encodeURIComponent(id));
-    es.onopen = function () {
+    SVLink.open(relay, id, {
+      message: function (data) {
+        var item;
+        try { item = JSON.parse(data); } catch (err) { return; }
+        enqueue(item);
+      },
+      // the style of this address changed: show the chat, hide it, or let the frame restyle itself
+      chatstyle: function (data) {
+        try { chatShow(!!JSON.parse(data).style); } catch (err) { /* not a style */ }
+      }
+    }, function () {
       setStatus('Connected to relay');
       log('Connected to relay');
-    };
-    es.onmessage = function (e) {
-      var item;
-      try { item = JSON.parse(e.data); } catch (err) { return; }
-      enqueue(item);
-    };
-    es.addEventListener('chatstyle', function (e) {
-      // the style of this address changed: show the chat, hide it, or let the frame restyle itself
-      try { chatShow(!!JSON.parse(e.data).style); } catch (err) { /* not a style */ }
-    });
-    es.onerror = function () {
+    }, function () {
       setStatus('Relay not reachable, retrying...', true);
-      if (es.readyState === 2) { // closed by browser: reconnect ourselves
-        setTimeout(connect, 3000);
-      }
-    };
+    });
   }
 
   // The chat (protocol 6): when this address has a chat style (set in the extension's Chatmaker: "also show the chat
@@ -282,7 +276,23 @@
       .then(function (j) { chatShow(!!(j && j.style)); }, function () { /* an older relay page cache: no chat */ });
   }
 
+  // The emoji overlay (protocol 6): shown in a frame when the extension has "also on the global address" on.
+  function emojiCheck() {
+    if (!id || !window.fetch) return;
+    fetch(relay + '/emoji/look?id=' + encodeURIComponent(id), { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j || !j.ok) return;
+        var f = document.createElement('iframe');
+        f.src = relay + '/emoji/emoji.html?id=' + encodeURIComponent(id);
+        f.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;border:0;background:transparent;pointer-events:none';
+        f.setAttribute('tabindex', '-1');
+        document.body.appendChild(f);
+      }, function () { /* a relay without the emoji overlay */ });
+  }
+
   updateStats();
   connect();
   chatCheck();
+  emojiCheck();
 })();

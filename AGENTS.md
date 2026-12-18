@@ -10,7 +10,7 @@ It connects the browser extension (Chrome, Firefox) to OBS and runs on Windows 1
 The extension is a separate project: https://github.com/eikira/VoiceStudio-SimpleVoice-OBS-Connector
 
 ```
-Extension --POST /send?id=ID--> Relay --SSE /events?id=ID--> OBS Browser Source (overlay.html)
+Extension --POST /send?id=ID--> Relay <--GET /poll?id=ID--- OBS Browser Source (overlay.html)
                                   |                                        |
                                   +<--- POST /vs/v1/audio/speech ----------+
                                   |
@@ -36,7 +36,7 @@ Extension --POST /send?id=ID--> Relay --SSE /events?id=ID--> OBS Browser Source 
 | `vs.go` | VoiceStudio pass-through (`handleVS`), the VoiceStudio address (`cleanVoiceStudioURL`), `describeErr`, `vsStatus`. |
 | `probe.go`, `gateway_windows.go`, `gateway_other.go` | The firewall connection attempt after start on a network address (`firewallProbe`) and the gateway lookup. |
 | `proc_windows.go`, `proc_other.go` | `restartSelf` / `restartEnabled` (`RELAY_NO_RESTART=1` switches the restart off for tests). |
-| `server.go` | HTTP server: `/` (text page), `/send`, `/events` (SSE hub), `/status`, `/info`, `/v1/roles/check`, `/open-folder`, `/shutdown`, static overlay files. |
+| `server.go` | HTTP server: `/` (text page), `/send`, `/events` (SSE hub; `poll.go` hands the same events to the pages, which must never keep a connection open), `/status`, `/info`, `/v1/roles/check`, `/open-folder`, `/shutdown`, static overlay files. |
 | `pair.go`, `pair_test.go` | The pairing secret (`pairing-secret.txt`), the pairing code, `/api/secret`, `/api/secret/new`, `--show-secret`, `--new-secret`. |
 | `platforms.go`, `platforms_test.go` | Twitch (device login, Helix), YouTube (device login, channel title) and Kick (login page, callback `/kick/callback`, this computer only): owner and subscriber lookups for the role check, 5 minute cache (`roleKeep`); logins in `platform-keys.json` (0600), written by `privateFilePaths`, part of the backup. Scopes: Twitch `channel:read:subscriptions`, Kick `user:read`. |
 | `rumble.go`, `rumble_test.go` | Rumble Live Stream API (0.2.0): key file `rumble-key.txt` (0600), `connectRumble`, `rumbleRole` (30 s cache), `rolesCheck` (`POST /v1/roles/check`). The key is never logged, echoed or given to the extension. |
@@ -70,7 +70,7 @@ Extension --POST /send?id=ID--> Relay --SSE /events?id=ID--> OBS Browser Source 
 - `/open-folder` and `/shutdown` must stay protected: this computer only plus a custom header. Never add those headers to the CORS allow-list.
 - **Protocol version:** `/info` reports `protocol` (`protocolVersion` in `server.go`: 4 since 0.1.5 (signed calls), 5 since 0.2.0 (role check)). The extension refuses to speak unless it is >= 4 (`RELAY_MIN_PROTOCOL`); it uses the role check only with >= 5. Raise it when the extension needs something new from the relay; keep old fields working.
 - `/send` payload extras (0.0.7): `intro`, `kind` (only `chat`), `maxQueue` (1-100, only for chat). `validate()` rejects a malformed `intro` with 400. The overlay requests both clips in parallel, waits for both, plays intro then message; chat-kind items beyond `maxQueue` drop the oldest waiting chat item.
-- Keep the HTTP interface compatible: the extension and overlay depend on `/send`, `/events`, `/status`, `/vs/*` and `/info` (which the extension reads: `name`, `listening`, `adapter` and `voicestudio` too; the extension decides from `voicestudio` whether this relay can pass VoiceStudio through).
+- Keep the HTTP interface compatible: the extension and overlay depend on `/send`, `/poll`, `/status`, `/vs/*` and `/info` (which the extension reads: `name`, `listening`, `adapter` and `voicestudio` too; the extension decides from `voicestudio` whether this relay can pass VoiceStudio through).
 
 ## Chat lines (protocol 6)
 
@@ -112,3 +112,11 @@ GitHub release with a matching tag. The changelog starts at 0.0.5, the first pub
 
 ## GitHub Actions
 Two workflows, both by hand only (`workflow_dispatch`; never add a push, tag or schedule trigger, and never pre-select a runner, a job or a tick box): `.github/workflows/build-self-hosted.yml` (`runs-on: [self-hosted]`, the default label; the owner's own machines are the runners) and `build-github-hosted.yml` (`ubuntu-latest`). They are generated from one template, so they differ only in the runner and in a tool check of the self-hosted one. One run builds all three zips with `bash build.sh`, uploads them as one artifact and then makes or fills a DRAFT release `v<version>` titled `VoiceStudio OBS Connector Relay <version>` whose text is the CHANGELOG entry of the version (the `awk` step). The draft is looked up by its title and created through the REST API (`POST /releases`, id from the answer); each zip is uploaded to it, a zip of the same name replaced. The tick box `run_tests` is off by default; the tests it runs are `go vet`, `go test -race` and the Node tests. A self-hosted runner needs go, gh, curl, awk, sed, zip (or 7-Zip) and a POSIX shell, and for the tests Node.js. Before 0.2.1 there were three per-OS workflows; they were replaced. When the owner reports a log, read the failed step first.
+
+## Emoji overlay
+
+`emoji.go` and `emoji_test.go` are identical in both relays; `emojipage/` is copied from the extension (`tools/sync-chat.sh`; `rules.js` = `lib/emoji.js`). The relay passes emojis on and keeps the looks; all choosing and moving happens in the page.
+
+## Credits roll
+
+`credits.go` and `credits_test.go` are identical in both relays; `creditspage/` is copied from the extension (`tools/sync-chat.sh`). Signed calls `/v1/credits/*` feed the list; `/credits/credits.html?id=` draws it and starts again when OBS makes its source active.

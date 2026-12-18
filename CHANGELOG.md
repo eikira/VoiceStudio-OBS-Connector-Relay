@@ -1,5 +1,15 @@
 # Changelog (VoiceStudio OBS Connector Relay)
 
+## 0.3.0
+Adds what the credits roll and the emoji overlay of extension 0.5.0 need. Protocol stays 6; works with extension 0.3.5 or newer for speech.
+
+- **New: credits roll** for the extension: the relay keeps the list of names (`credits.json`), serves `/credits/credits.html?id=` and takes the signed calls under `/v1/credits/`, including a test roll with made-up names. At the end everything except the closing line rolls off.
+- **New: emoji overlay** for the extension: `/emoji/emoji.html?id=`, signed `/v1/emoji/*`, shown on the global page too when the extension says so.
+- **Changed:** the settings page and the network page have the same look as SimpleVoice OBS and the extension, in two columns on a wide window.
+- **Fixed:** with several OBS sources on one relay, pictures, videos and sounds could stop loading. The pages no longer keep a connection open; they ask the relay ten times a second.
+
+**Not verified:** a live stream, the chat controls from a second PC.
+
 ## 0.2.5
 Adds what the chat overlay of extension 0.4.5 needs. Protocol 6 (was 5). Works with extension 0.3.5 or newer for speech, 0.4.5 for the chat overlay. Numbered 0.2.5 (0.2.1 rounded up).
 

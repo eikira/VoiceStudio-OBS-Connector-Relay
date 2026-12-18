@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-const version = "0.2.5"
+const version = "0.3.0"
 
 var logOut io.Writer = os.Stdout
 
@@ -331,6 +331,8 @@ func main() {
 	}
 	r := newRelay()
 	r.chat = newChatStyles(chatStylePath())
+	r.credits = newCredits(creditsPath())
+	r.emoji = newEmojiStore(emojiPath())
 	var ln net.Listener
 	var err error
 	for try := 0; try < 40; try++ { // after a port change the old copy needs a moment to let go
